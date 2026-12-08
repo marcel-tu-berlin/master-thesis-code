@@ -110,7 +110,8 @@ def test_assess_run_ignores_final_training_summary(monkeypatch, tmp_path):
     assert readiness._assess_run(run_dir, config, {}, {}) == []
 
 
-def test_assess_capture_rejects_stale_runtime_stack(tmp_path):
+@pytest.mark.parametrize("gpu", ["0", "1", "0,1"])
+def test_assess_capture_checks_runtime_stack_and_single_gpu(tmp_path, gpu):
     config = readiness._load_config(CONFIGS[0])
     run_dir = tmp_path / config["experiment_id"]
     capture = run_dir / readiness.CAPTURE_DIR
@@ -121,7 +122,7 @@ def test_assess_capture_rejects_stale_runtime_stack(tmp_path):
         "config_sha256": readiness._canonical_hash(config),
         "source_hashes": {},
         "stack_sha256": readiness._canonical_hash(old_stack),
-        "cuda_visible_devices": "1",
+        "cuda_visible_devices": gpu,
     }
     files = {
         "metadata.json": metadata,
@@ -141,6 +142,7 @@ def test_assess_capture_rejects_stale_runtime_stack(tmp_path):
     )
 
     assert "capture stack is stale relative to the current runtime" in errors
+    assert any("CUDA_VISIBLE_DEVICES" in error for error in errors) == (gpu == "0,1")
 
 
 def test_revision_from_snapshot_path_requires_observed_commit():

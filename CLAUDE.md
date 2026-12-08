@@ -9,6 +9,17 @@ Training runs against live OpenEnv environments through TRL's
 `environment_factory`; the policy is a tool-calling model (Qwen3-1.7B) rewarded by
 the environment, not by grading an answer string. The pipeline is agentic-only.
 
+## L4 GPU allocation
+
+Both 24 GB L4s on `gpu-l4` are available as of 2026-12-07. Use both whenever
+two independent pieces of approved work are ready. Assign one physical GPU per
+worker with `CUDA_VISIBLE_DEVICES=0` or `1`. A saved checkpoint can be
+evaluated on the other card while training continues. Give concurrent workers
+distinct OpenEnv ports and training workers distinct `MASTER_PORT` values.
+Check occupancy before launch and record each worker's GPU in RUNNING.md and
+its cost ledger. The original seed, training geometry and evaluation protocol
+still apply. Earlier single-card allocations describe their dated campaigns.
+
 ## Current campaign
 
 The initial seed-4016 E0/E1/E2 trio is complete and retained as first evidence.
@@ -184,7 +195,7 @@ misdirects the next session exactly like a stale `RUNNING.md` does.
 ## Where code runs
 
 Edit and run tests on the Mac. Training and eval run on the GPU box
-(`ssh gpu-l4`, an L4 with 24 GB), which keeps its own checkout at
+(`ssh gpu-l4`, two L4s with 24 GB each), which keeps its own checkout at
 `/workspace/master-thesis-code`.
 
 ```bash
