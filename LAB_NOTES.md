@@ -465,6 +465,27 @@ It preserves the native action rejection, token counts, feedback and score.
 Other ambiguous timeouts still trigger inspection. The original and repaired
 audits were checked on the same saved 200-episode trace.
 
+## Inbox clicks that land on a child star
+
+The November 26 Tabs E2 transfer stopped in the offline Inbox audit after
+generation. In episode index 74 the requested bid identifies the right panel
+of the requested sender's row. The only change in the saved feedback is the
+child star changing from `star` to `star clicked`. The pinned task's star
+handler toggles that class and scores the sender. Following only the requested
+bid and its ancestors misses this action. The transfer audit now records the
+requested bid and the star identified by that exact page change. An ambiguous
+page transition still requires inspection. On all 2,800 previously verified
+Inbox episodes the existing audit fields match. New records also identify
+the effective star on a nonterminal toggle; the frozen records omit that field.
+
+The visible list can also omit a preview that the browser can resolve. The
+November 29 Tabs placebo trace records the failed fill locator resolving
+such a preview immediately before a click opened its message. For this case
+the auditor checks the same bid, unchanged list after the fill, preview text,
+unique sender and subject, and full body from the same historical target
+question. The navigation is a nonterminal action. The later send determines
+the stored outcome. Only one of the 200 episodes needed this check.
+
 ## Before any browsergym launch
 
 1. **MiniWoB static server must be up on :8080.** It does not survive a box
@@ -2079,3 +2100,7 @@ a partial log/config/state snapshot; later outputs and queued cells require a
 later backup. Public base-model weights are excluded, with their exact revision
 retained for recovery. Obsolete training runs were excluded and no source files
 were deleted. Training continued on L4 GPU 1 throughout the copy.
+
+## Cross-family transfer NAS snapshot, 2026-12-04
+
+The cross-family transfer snapshot is at `nas:~/backups/master-thesis/20261203T235030Z-cross-family/`. It contains the four GPU attempts, local operations, all 15 final adapters with their tokenizers, frozen evaluator inputs, working-tree findings and a Git bundle. The separate pinned base-model archive is `20261201T224527Z-qwen3-1.7b-base/`. The December 1 archive `20261201T223351Z-home-checkpoints/` holds the three original home-trained checkpoint sets absent from the November 22 backup. All three of those models belong to the other seed cohort. Restore instructions and file manifests accompany the snapshot. Local verification receipts are in `pipeline/runs/thesis-backup-20261203T235030Z-cross-family-ops/`.

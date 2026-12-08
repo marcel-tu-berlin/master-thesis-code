@@ -1,5 +1,9 @@
 # Cross-family transfer evaluation
 
+The completed one-seed study is reported in the
+[transfer findings and success matrices](../../pipeline/runs/cross_family_transfer_one_seed_findings.md).
+The [historical criteria and behavior analysis](../../pipeline/runs/cross_family_transfer_criteria_findings.md) compares each transfer with the success-preservation, compression and off-target margins used in the training studies.
+
 Agreed on 2026-11-14 and narrowed to one seed per family on 2026-11-22.
 On 2026-11-22 the user added the matched placebo, approved staging and authorized launching the
 benchmark once the current NAS backup is verified and physical GPU 1 on
@@ -140,3 +144,27 @@ The first recovery uses a separate directory. It admits the original
 byte-identical copy. Tables E1 to Inbox starts a fresh 200-episode attempt.
 The interrupted 44 rows count toward compute cost only. Keep the original
 manifest, two-worker setting, evaluator, native scores and 60-cell denominator.
+
+### Recovery after the November 26 Inbox audit stop
+
+The local snapshot `stopped-20261126T150820Z/` in the operations directory
+contains all 344 files from the stopped recovery, matched to GPU-side SHA-256
+hashes. Keep the 28 verified evaluations. Re-audit the complete Tabs E2 on
+Inbox cell on a copy, using the child-star evidence described in LAB_NOTES.
+The second recovery directory is `recovery-02/`. Once the independent review
+and CPU admission pass, start 31 complete evaluations on GPU 1. Tabs placebo
+on Inbox starts fresh. Compare its first 107 episodes with the interrupted
+attempt, ignoring only timing. Include the partial attempt in allocation costs.
+
+### Recovery after the November 29 Inbox audit stop
+
+The restarted Tabs placebo on Inbox reproduced all 107 interrupted episodes
+apart from timing. Its completed 200-episode trace triggered a separate audit
+failure at index 107. The browser resolved a list preview that the visible
+HTML omitted. The next page identified the opened message, whose full body
+matches the same seed and sender in the historical target runs. Preserve all
+362 files from this stop under `stopped-20261129T180740Z/`. Re-audit the
+complete cell on a copy. After admission, retain 30 verified cells and run
+the other 30 on GPU 1. Repeat the interrupted Tables E1 on Tic-tac-toe as a
+full 200 and compare its first 76 rows apart from timing. Operations and
+the recorded GPU allocations are in `recovery-03/`.
