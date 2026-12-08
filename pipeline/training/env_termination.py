@@ -20,12 +20,20 @@ explicit episode-end guards. Like evaluation, malformed tool arguments become
 feedback, while exceptions inside a tool abort instead of scoring broken
 infrastructure. Native-source drift fails before the first loop.
 Terminal feedback remains in the audit messages but is never fed to the model.
+Server-mode vLLM (training/vllm_server_mode.py) changes only the post-tool
+generation call and the context ceiling; colocate mode is untouched.
 """
 
 import asyncio
 import hashlib
 import inspect
 import textwrap
+
+from training.vllm_server_mode import (
+    context_ceiling,
+    generate_post_tool_turn,
+    is_server_mode,
+)
 
 NATIVE_TOOL_LOOP_SHA256 = (
     "110682ce53ac985ff0eaae7b1a23f0026b5fd5e4f4d4e916686ba2a42f7f1133"
@@ -204,6 +212,8 @@ def environment_tool_call_loop(
             max_model_len = (
                 self.vllm_generation.llm.llm_engine.model_config.max_model_len
             )
+        elif is_server_mode(self):
+            max_model_len = context_ceiling(self)
         else:
             config = (
                 self.model.config.text_config if self._is_vlm else self.model.config
@@ -263,8 +273,8 @@ def environment_tool_call_loop(
             loop_multimodal_fields = {}
 
         # Generate new completions after tool execution (using concatenated IDs, no re-tokenization)
-        post_tool_ids, post_tool_logprobs = self._generate_single_turn(
-            prompt_completion_tool_ids, loop_images, loop_multimodal_fields
+        post_tool_ids, post_tool_logprobs = generate_post_tool_turn(
+            self, prompt_completion_tool_ids, loop_images, loop_multimodal_fields
         )
 
         # Truncate so that pct[len(prompt_ids[idx]) :] + post_tool does not exceed max_completion_length.

@@ -51,6 +51,19 @@ invalidated or changed. The saved-corpus check compares occupied-cell events
 with its historical auditor only on the explicitly named first-action subset;
 regression tests cover the additional batch positions and unknown feedback.
 
+## TRL 1.6 server-mode vLLM and multi-turn tools, 2026-12-07
+
+Found while preparing the Qwen3-4B feasibility study, before any server-mode
+run. In TRL 1.6.0, `vllm_mode="server"` keeps `prompts[::num_generations]` and
+samples `num_generations` continuations of each, and the tool loop passes
+`num_generations` for post-tool turns too, so slot 0's history is continued for
+the whole group without any error. The server path also takes the tool-loop
+context ceiling from `max_position_embeddings` instead of the engine's
+`max_model_len`. TRL fixed the first in 1.14. Our copied loop now handles both
+(`training/vllm_server_mode.py`); colocate, which every existing run used, was
+never affected. Any future server-mode or TRL change needs the regression in
+`tests/test_vllm_server_mode.py` to keep failing without the fix.
+
 ## Five-family seed replication, 2026-10-25
 
 Decision [0029](docs/decisions/0029-five-family-seed-replication.md) records the

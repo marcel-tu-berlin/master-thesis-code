@@ -151,7 +151,20 @@ _KNOWN_MODEL_KEYS = {
     # next generation, so gpu_memory_utilization can exceed what the backward
     # leaves free. Phase-2 A/B knob.
     "vllm_enable_sleep_mode",
+    # Where the rollout engine runs. "colocate" (the default and every
+    # campaign so far) shares the trainer's GPU. "server" talks to a separate
+    # `trl vllm-serve` process on another GPU; added for the Qwen3-4B
+    # feasibility study (docs/plans/qwen3-4b-feasibility.md), where two bf16
+    # weight copies plus backward do not fit one L4.
+    "vllm_mode",
+    "vllm_server_port",
+    "vllm_group_port",
+    # Physical GPU of that server process. Recorded so the cost ledger counts
+    # both allocated cards; the trainer never touches it directly.
+    "vllm_server_gpu",
 }
+
+_KNOWN_VLLM_MODES = {"colocate", "server"}
 
 # How TRL corrects for the vLLM-sampler-vs-trainer logprob mismatch. TRL 1.6
 # defaults to sequence_mask, which zeroes the gradient of any episode whose
@@ -646,6 +659,36 @@ def validate_config(config: dict) -> None:
                 f"Unknown model keys: {sorted(unknown_model)}. "
                 f"Known: {sorted(_KNOWN_MODEL_KEYS)}"
             )
+        vllm_mode = model.get("vllm_mode", "colocate")
+        if vllm_mode not in _KNOWN_VLLM_MODES:
+            errors.append(
+                f"Unknown model.vllm_mode: {vllm_mode!r}. "
+                f"Known: {sorted(_KNOWN_VLLM_MODES)}"
+            )
+        elif vllm_mode == "server":
+            if model.get("use_vllm") is not True:
+                errors.append("model.vllm_mode: server requires use_vllm: true")
+            if model.get("vllm_enable_sleep_mode"):
+                errors.append(
+                    "model.vllm_mode: server cannot use vllm_enable_sleep_mode"
+                )
+            for key in ("vllm_server_port", "vllm_group_port"):
+                if type(model.get(key)) is not int:
+                    errors.append(f"model.vllm_mode: server requires int model.{key}")
+            if type(model.get("vllm_server_gpu")) is not int:
+                errors.append(
+                    "model.vllm_mode: server requires int model.vllm_server_gpu"
+                )
+        else:
+            server_only = {
+                "vllm_server_port",
+                "vllm_group_port",
+                "vllm_server_gpu",
+            } & set(model)
+            if server_only:
+                errors.append(
+                    f"model keys {sorted(server_only)} only apply to vllm_mode: server"
+                )
 
     training = config.get("training")
     successful = rewards.get("successful_length") or {}

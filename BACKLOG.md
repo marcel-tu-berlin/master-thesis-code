@@ -23,6 +23,10 @@ and rejected alternatives belong in the decision records or history, not here.
 
 - Further doses remain deferred.
 
-- Optional larger-model and alternate-lineage work remains deferred. Open
-  constraints are in [IMPROVEMENTS.md](IMPROVEMENTS.md). Competent-policy
+- Qwen3-4B feasibility study (user request 2026-12-07): run stages 0-4 of
+  `docs/plans/qwen3-4b-feasibility.md` once GPUs are free, then write
+  `pipeline/runs/qwen3_4b_feasibility_findings.md`. Prepared, not started. It
+  authorizes no 4B campaign.
+- Alternate-lineage work remains deferred. Open constraints are in
+  [IMPROVEMENTS.md](IMPROVEMENTS.md). Competent-policy
   continuation remains a separate design option in LAB_NOTES.md.
