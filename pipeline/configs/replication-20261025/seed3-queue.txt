@@ -1,0 +1,24 @@
+# Third seed (round 2 of the 2026-10-25 replication, withdrawn 2026-11-18,
+# prepared again 2026-12-07). Same family order and E0 -> E1 -> E2 -> placebo
+# order as round 1. Launch only after the user's go and only through the
+# round-1 controller procedure in docs/plans/seed3-20261207.md.
+configs/replication-20261025/e0-read-table-2-s4018.yaml
+configs/replication-20261025/e1-read-table-2-s4018.yaml
+configs/replication-20261025/e2-read-table-2-s4018.yaml
+configs/replication-20261025/e2placebo-l010-read-table-2-s4018.yaml
+configs/replication-20261025/e0-email-inbox-noscroll-s4241-c4096.yaml
+configs/replication-20261025/e1-email-inbox-noscroll-s4241-c4096.yaml
+configs/replication-20261025/e2-email-inbox-noscroll-s4241-c4096.yaml
+configs/replication-20261025/e2placebo-l010-email-inbox-noscroll-s4241-c4096.yaml
+configs/replication-20261025/e0-click-checkboxes-soft-s4243-c4096.yaml
+configs/replication-20261025/e1-click-checkboxes-soft-s4243-c4096.yaml
+configs/replication-20261025/e2-click-checkboxes-soft-s4243-c4096.yaml
+configs/replication-20261025/e2placebo-l010-click-checkboxes-soft-s4243-c4096.yaml
+configs/replication-20261025/e0-tic-tac-toe-s4245-c4096.yaml
+configs/replication-20261025/e1-tic-tac-toe-s4245-c4096.yaml
+configs/replication-20261025/e2-tic-tac-toe-s4245-c4096.yaml
+configs/replication-20261025/e2placebo-l010-tic-tac-toe-s4245-c4096.yaml
+configs/replication-20261025/e0-click-tab-2-s4247-c4096.yaml
+configs/replication-20261025/e1-click-tab-2-s4247-c4096.yaml
+configs/replication-20261025/e2-click-tab-2-s4247-c4096.yaml
+configs/replication-20261025/e2placebo-l010-click-tab-2-s4247-c4096.yaml
