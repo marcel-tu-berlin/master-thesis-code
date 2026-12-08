@@ -87,12 +87,14 @@ L4 snapshot; no experiment was restarted. Evidence:
 
 ## Parallel family deployment, 2026-10-13
 
-The training and evaluation entry points hard-code physical GPU 1, so setting
-CUDA_VISIBLE_DEVICES=0 only in a launcher does not select GPU 0. For the explicitly
-authorized checkbox concurrency, use the complete isolated deployment described
-in `docs/plans/click-checkboxes-soft-family-extension.md`. Its two entry-point
-GPU assignments differ; source hashes and the exact patch are frozen in its ops
-directory. Never sync a new source tree into a live campaign's frozen deployment.
+The October training and evaluation entry points forced physical GPU 1 even
+when the launcher selected GPU 0. The parallel checkbox run used the isolated
+deployment described in `docs/plans/click-checkboxes-soft-family-extension.md`.
+Its source hashes and exact patch are frozen in its operations directory.
+Since 2026-12-07 both L4s are available. The current entry points honor the
+launcher's device selection. Concurrent jobs can override the OpenEnv port
+with `OPENENV_SERVER_PORT` while retaining their frozen experiment configs.
+Never sync a new source tree into a live campaign's frozen deployment.
 The pinned TRL respects a supplied MASTER_PORT; vLLM chooses free network ports
 and unique IPC paths. This campaign reserves a separate environment port,
 MASTER_PORT and IPC directory, sharing the pinned dependencies and static HTML.
@@ -127,6 +129,14 @@ bound post-reboot manifest; E0/E1 retain their original proofs. Record the host
 driver/kernel difference when interpreting E1 versus E2. The Python packages,
 pipeline source, model, recipe and budgets did not change. Restarting the pinned
 MiniWoB static server was required after reboot.
+
+The same mismatch recurred on 2026-12-04 during the checkbox E2 L4 replacement.
+For a running kernel, a campaign can extract its matching NVIDIA compute
+libraries and utilities into a private directory. Verify the package digests
+against Ubuntu's signed index and scope the library path to the new processes.
+Check the physical GPU UUID and actual loaded libraries in the training PID.
+The [replacement plan](docs/plans/l4-replacements-20261204.md) records which
+processes used each library version and how the queue advanced.
 
 ## Campaign notification checks, 2026-10-12
 
