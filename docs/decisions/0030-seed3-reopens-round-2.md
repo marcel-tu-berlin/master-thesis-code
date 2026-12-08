@@ -24,3 +24,30 @@ extracted for the L4 replacements, scoped to seed-3 processes by `LD_LIBRARY_PAT
 as seeds 1 and 2. The user approved this setup for the L4 replacements and
 preferred the original driver there; for seed 3 the choice was relayed by the
 coordinator, and the user can still choose a reboot instead.
+
+## Addendum 2026-12-08: second worker on GPU 0
+
+The user stopped the Qwen3-4B screen and moved GPU 0 to seed 3 ("dann ab jetzt
+seed 3 only auf beiden gpu", 2026-12-08 17:09 CET; 4B is only summarized at the
+end). This is a change from round 1, which used one worker.
+
+A second launcher (`launch_gpu0.py`) runs on physical GPU 0 with OpenEnv port
+8100 and `MASTER_PORT` 29502; GPU 1 keeps 8000 and 29501. Both use the same
+580.178.04 libraries. Families are claimed exclusively before their first cell,
+so each family runs entirely on one card and no cell runs twice. GPU 1 takes
+families from the front of the queue, GPU 0 from the tail.
+
+GPU 0 runs on copies of the family snapshots
+(`/workspace/master-thesis-seed3-20261208/gpu0/<family>/`). The frozen snapshot
+code forces `CUDA_VISIBLE_DEVICES=1` and reads the env-server port from the
+config, so each copy changes three lines and nothing else:
+`training/train.py` and `eval/runner.py` keep a GPU already assigned by the
+caller (`setdefault` instead of assignment), and `training/env_server.py`
+accepts `OPENENV_SERVER_PORT`. This is the same runtime patch the L4
+replacements used for their GPU 0 evaluations, and it matches what 4e01592 did
+in the main pipeline. Configs are byte-identical. The worker variant differs from
+the frozen worker only in GPU index, ports, root paths and the expected source
+hashes of those three files. Its receipts also record the variant and patch
+hashes. Diffs and hashes: `pipeline/runs/seed3-20261208-ops/gpu0-evidence/`.
+The same read-only preflight passed on GPU 0 for inbox, checkbox, tic-tac-toe
+and tabs.
