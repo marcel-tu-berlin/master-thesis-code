@@ -1,7 +1,13 @@
 # Qwen3-4B feasibility study on the two L4s
 
-Prepared 2026-12-07 at the user's request after the supervisor meeting. Nothing
-in this plan has run yet. It authorizes no 4B campaign: it answers whether one
+**Status 2026-12-08.** Stage 0 and stage 1 done: one L4 is not enough in
+colocate, the trainer alone fits at 8,192 context, so 4B training needs both
+L4s (`pipeline/runs/qwen3_4b_feasibility_findings.md`). Stage 3 started on
+GPU 0 and was stopped by user decision after about 14 minutes with no completed
+cell. Stage 2, the rest of stage 3 and stage 4 were not run. Both GPUs went to
+seed 3; 4B is to be consolidated at the end of the thesis only.
+
+Prepared 2026-12-07 at the user's request after the supervisor meeting. It authorizes no 4B campaign: it answers whether one
 is technically possible and what it would cost, so the user can choose between a
 third 1.7B seed, a 4B replication, or both.
 

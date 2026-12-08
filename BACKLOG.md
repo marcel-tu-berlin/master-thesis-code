@@ -28,6 +28,11 @@ and rejected alternatives belong in the decision records or history, not here.
   constraints are in [IMPROVEMENTS.md](IMPROVEMENTS.md). Competent-policy
   continuation remains a separate design option in LAB_NOTES.md.
 
+- Qwen3-4B (deferred, after seed 3): optional 4B training needs both L4s;
+  prepared configs, probe and server-mode patch exist
+  (`docs/plans/qwen3-4b-feasibility.md`,
+  `pipeline/runs/qwen3_4b_feasibility_findings.md`). Not authorized.
+
 ## Qualitative LLM trace review (decided 2026-12-07)
 
 Files: `pipeline/runs/llm-review-20261207/` (rubric, findings, sample labels,
