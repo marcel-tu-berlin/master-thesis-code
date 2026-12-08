@@ -2,13 +2,14 @@
 
 What is executing on gpu-l4.
 
-Updated: gpu-l4: 2026-12-08T16:35:08+00:00 (box time)
+Updated: gpu-l4: 2026-12-08T16:36:31+00:00 (box time)
 
 Seed 3 (decision 0030), two workers in `/workspace/master-thesis-seed3-20261208/`:
 GPU 1 `launch.py` on the frozen snapshots in `/workspace/master-thesis-seeds-20261025/`,
 GPU 0 `launch_gpu0.py` on the copies in `gpu0/` (ports 8100/29502). Families are claimed in `claims/`.
 Driver 580.178.04 via the private libraries (`driver-env.sh`). Updated hourly by the
 `local.seed3-monitor` launchd job; alerts in `pipeline/runs/seed3-20261208-ops/ALERTS.md`.
+Whole queue about 14 days on both cards, done roughly 2026-12-22.
 
 Workers: GPU 1: running. GPU 0: running.
 
