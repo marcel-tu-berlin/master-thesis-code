@@ -225,7 +225,17 @@ def main() -> None:
     with open(frozen_path, "w" if args.overwrite else "x") as f:
         yaml.dump(frozen, f)
 
-    with measure_phase(run_dir, "train"):
+    model_config = config.get("model") or {}
+    server_gpu = (
+        model_config.get("vllm_server_gpu")
+        if model_config.get("vllm_mode") == "server"
+        else None
+    )
+    with measure_phase(
+        run_dir,
+        "train",
+        external_gpus=[server_gpu] if server_gpu is not None else None,
+    ):
         domain = build_domain(config)
         runner = GRPORunner(config)
 

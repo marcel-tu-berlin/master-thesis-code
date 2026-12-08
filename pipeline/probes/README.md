@@ -92,3 +92,11 @@ only to reproduce `runs/probe_p2_findings.md` from the historical logs:
 ```bash
 python -m probes.p2_compare runs/probe-p2-base runs/probe-p2-liger runs/probe-p2-sleep
 ```
+
+## `scale_memory_probe.py` and `fz4b.sh` - Qwen3-4B feasibility
+
+`scale_memory_probe.py` replays one worst-case micro-batch (4,096 prompt plus
+up to 4,096 trajectory tokens) through the trainer's memory path, without
+vLLM or an environment, and reports peak allocated/reserved memory per length.
+`--hold-gib` simulates a colocated engine. `fz4b.sh` drives the staged study in
+`docs/plans/qwen3-4b-feasibility.md` and refuses busy GPUs.

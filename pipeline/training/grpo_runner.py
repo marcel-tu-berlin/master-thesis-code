@@ -28,6 +28,7 @@ from training.env_termination import (
     verify_native_tool_loop,
 )
 from training.registry import LORA_TARGET_MODULES, get_model_config
+from training.vllm_server_mode import check_grouped_prompts, is_server_mode
 
 
 def _attach_lora(model, lora_config, initial_adapter=None):
@@ -83,6 +84,11 @@ class _EnvironmentGRPOTrainer(GRPOTrainer):
     """Pinned native GRPO with environment completion as the episode boundary."""
 
     episode_boundary = EPISODE_BOUNDARY
+
+    def _generate_single_turn(self, prompt_ids, *args, **kwargs):
+        if is_server_mode(self):
+            check_grouped_prompts(prompt_ids, self.num_generations)
+        return super()._generate_single_turn(prompt_ids, *args, **kwargs)
 
     def _tool_call_loop(self, *args, **kwargs):
         if self.environments is None:
@@ -344,12 +350,26 @@ class GRPORunner:
         kwargs["max_tool_calling_iterations"] = resolve_max_turns(t.get("env_config"))
         if self._use_vllm:
             kwargs["use_vllm"] = True
-            kwargs["vllm_mode"] = "colocate"
-            kwargs["vllm_gpu_memory_utilization"] = float(
-                self.config["model"].get("gpu_memory_utilization", 0.3)
-            )
+            vllm_mode = self.config["model"].get("vllm_mode", "colocate")
+            kwargs["vllm_mode"] = vllm_mode
+            if vllm_mode == "server":
+                # A separate `trl vllm-serve` process on another GPU owns the
+                # engine; its memory share, context cap and dtype are set on
+                # that command line (probes/fz4b.sh serve; docs/plans/qwen3-4b-feasibility.md).
+                kwargs["vllm_server_host"] = "127.0.0.1"
+                kwargs["vllm_server_port"] = int(
+                    self.config["model"]["vllm_server_port"]
+                )
+                kwargs["vllm_group_port"] = int(self.config["model"]["vllm_group_port"])
+            else:
+                kwargs["vllm_gpu_memory_utilization"] = float(
+                    self.config["model"].get("gpu_memory_utilization", 0.3)
+                )
             # Cap vLLM's context to the training seq length. Qwen3's native 40k
             # context would demand a ~4 GiB KV cache and OOM the colocated engine.
+            # In server mode TRL ignores this field for the engine, but the
+            # environment tool loop reads it as the context ceiling so both
+            # modes drop overlong feedback at the same length.
             kwargs["vllm_max_model_length"] = self._max_seq
             kwargs["vllm_enable_sleep_mode"] = self._sleep_mode
             # TRL 1.6's default correction for the vLLM-vs-trainer logprob

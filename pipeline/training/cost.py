@@ -11,12 +11,16 @@ from uuid import uuid4
 
 
 @contextmanager
-def measure_phase(run_dir, phase, *, checkpoint=None, scope="in_process"):
+def measure_phase(
+    run_dir, phase, *, checkpoint=None, scope="in_process", external_gpus=None
+):
     """Persist start/end events; an unmatched start means cost is incomplete.
 
     GPU hours are allocated device-hours, including CPU/environment waits, not
     CUDA kernel time or energy. Unknown device allocation stays null. Retries
     append distinct attempts, and failed attempts still consume resources.
+    `external_gpus` names physical cards another process holds for this phase
+    (a `trl vllm-serve` engine in server mode); they count as allocated too.
     """
     path = Path(run_dir) / "costs.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -26,6 +30,8 @@ def measure_phase(run_dir, phase, *, checkpoint=None, scope="in_process"):
         if visible is not None
         else None
     )
+    if external_gpus and gpu_count is not None:
+        gpu_count += len(external_gpus)
     identity = {
         "schema_version": 1,
         "attempt_id": uuid4().hex,
@@ -37,6 +43,8 @@ def measure_phase(run_dir, phase, *, checkpoint=None, scope="in_process"):
         "cuda_visible_devices": visible,
         "allocated_gpu_count": gpu_count,
     }
+    if external_gpus:
+        identity["external_gpus"] = [str(g) for g in external_gpus]
 
     def write(**event):
         with path.open("a") as stream:

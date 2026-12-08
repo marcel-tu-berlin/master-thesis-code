@@ -1,0 +1,82 @@
+# Qwen3-4B feasibility study, stage 2 (short real-geometry training probe).
+# Plan: docs/plans/qwen3-4b-feasibility.md. Derived from configs/e1-inbox.yaml:
+# same 4x8 geometry, budgets, recipe and rewards, but Qwen3-4B, a fresh seed
+# block (4290, never used), 10 updates, and vLLM in server mode on physical
+# GPU 0 with the trainer on GPU 1. Inbox is the family whose 1.7B training
+# came closest to the memory limit. Train only, no --eval: its numbers are
+# memory, step time and integrity checks, never a learning result.
+description: 'Qwen3-4B feasibility probe: 10 real-geometry E1 updates, server-mode
+  vLLM'
+eval:
+  agentic:
+    n_episodes: 200
+    splits:
+    - name: held_out_inbox
+      n_episodes: 200
+      seed_offset: 100000
+  do_sample: false
+  max_new_tokens: 4096
+  temperature: 0.0
+experiment_id: fz4b-probe-e1-inbox-s4290-c4096
+model:
+  load_in_4bit: false
+  lora_alpha: 32
+  lora_r: 16
+  max_seq_length: 8192
+  revision: 1cfa9a7208912126459214e8b04321603b3df60c
+  slug: qwen3-4b
+  use_vllm: true
+  vllm_enable_sleep_mode: false
+  vllm_mode: server
+  vllm_server_port: 8410
+  vllm_group_port: 51416
+  vllm_server_gpu: 0
+rewards:
+  compose_method: naive_sum
+  env_reward:
+    enabled: true
+    weight: 1.0
+  successful_length:
+    enabled: false
+    kind: relative
+    weight: 0.1
+    max_len: 4096
+    placebo: false
+  token_length:
+    enabled: false
+  non_termination:
+    enabled: false
+seed: 4290
+training:
+  batch_size: 4
+  env: browsergym
+  env_config:
+    benchmark: miniwob
+    enable_fill: true
+    max_turns: 8
+    miniwob_url: http://localhost:8080/miniwob/
+    size: 500
+    tasks:
+    - email-inbox-noscroll
+    observation_format: visible_html
+  env_server:
+    port: 8406
+    repo_path: /workspace/OpenEnv/envs
+  kl_beta: 0.0
+  learning_rate: 5.0e-05
+  loss_type: dapo
+  lr_scheduler_type: constant_with_warmup
+  max_prompt_length: 4096
+  max_steps: 10
+  micro_batch_size: 1
+  mode: agentic
+  n_rollouts: 8
+  num_iterations: 1
+  optim: adamw_torch_fused
+  save_steps: 10
+  scale_rewards: none
+  temperature: 1.0
+  use_liger_kernel: false
+  vllm_importance_sampling_mode: token_truncate
+  warmup_ratio: 0.1
+  weight_decay: 0.1

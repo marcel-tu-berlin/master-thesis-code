@@ -1,0 +1,77 @@
+# Qwen3-4B feasibility study, stage 3 (E0 screen). Plan:
+# docs/plans/qwen3-4b-feasibility.md. Derived from configs/e0.yaml by changing
+# only experiment_id, description, model.slug, model.revision and
+# env_server.port; seed, splits and budgets are identical, so these episodes
+# are paired with the retained 1.7B E0 report of the same seed.
+# Not a campaign config: it does not authorize a 4B study.
+description: Qwen3-4B base-model screen on the read-table-2 held-out questions of
+  seed 4016
+eval:
+  agentic:
+    n_episodes: 200
+    splits:
+    - name: held_out_table
+      n_episodes: 200
+      seed_offset: 100000
+  do_sample: false
+  max_new_tokens: 4096
+  temperature: 0.0
+experiment_id: fz4b-e0-read-table-2-s4016-c4096
+model:
+  gpu_memory_utilization: 0.3
+  load_in_4bit: false
+  lora_alpha: 32
+  lora_r: 16
+  max_seq_length: 8192
+  revision: 1cfa9a7208912126459214e8b04321603b3df60c
+  slug: qwen3-4b
+  use_vllm: true
+  vllm_enable_sleep_mode: false
+rewards:
+  compose_method: naive_sum
+  env_reward:
+    enabled: true
+    weight: 1.0
+  successful_length:
+    enabled: false
+    kind: relative
+    weight: 0.1
+    max_len: 4096
+    placebo: false
+  token_length:
+    enabled: false
+  non_termination:
+    enabled: false
+seed: 4016
+training:
+  batch_size: 4
+  env: browsergym
+  env_config:
+    benchmark: miniwob
+    enable_fill: true
+    max_turns: 8
+    miniwob_url: http://localhost:8080/miniwob/
+    size: 500
+    tasks:
+    - read-table-2
+  env_server:
+    port: 8401
+    repo_path: /workspace/OpenEnv/envs
+  kl_beta: 0.0
+  learning_rate: 5.0e-05
+  loss_type: dapo
+  lr_scheduler_type: constant_with_warmup
+  max_prompt_length: 4096
+  max_steps: 300
+  micro_batch_size: 1
+  mode: agentic
+  n_rollouts: 8
+  num_iterations: 1
+  optim: adamw_torch_fused
+  save_steps: 100
+  scale_rewards: none
+  temperature: 1.0
+  use_liger_kernel: false
+  vllm_importance_sampling_mode: token_truncate
+  warmup_ratio: 0.1
+  weight_decay: 0.1
