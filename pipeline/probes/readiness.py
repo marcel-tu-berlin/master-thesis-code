@@ -707,8 +707,8 @@ def _assess_capture(
         errors.append(
             "loaded tokenizer revision does not match the pinned config revision"
         )
-    if metadata.get("cuda_visible_devices") != "1":
-        errors.append("CUDA_VISIBLE_DEVICES must select physical GPU 1")
+    if metadata.get("cuda_visible_devices") not in {"0", "1"}:
+        errors.append("CUDA_VISIBLE_DEVICES must select one L4 (0 or 1)")
     if not settings.get("cuda_device"):
         errors.append("CUDA device name was not recorded")
 

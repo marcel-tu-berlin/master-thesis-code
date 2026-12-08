@@ -9,6 +9,17 @@ Training runs against live OpenEnv environments through TRL's
 `environment_factory`; the policy is a tool-calling model (Qwen3-1.7B) rewarded by
 the environment, not by grading an answer string. The pipeline is agentic-only.
 
+## L4 GPU allocation
+
+Both 24 GB L4s on `gpu-l4` are available as of 2026-12-07. Use both whenever
+two independent pieces of approved work are ready. Assign one physical GPU per
+worker with `CUDA_VISIBLE_DEVICES=0` or `1`. A saved checkpoint can be
+evaluated on the other card while training continues. Give concurrent workers
+distinct OpenEnv ports and training workers distinct `MASTER_PORT` values.
+Check occupancy before launch and record each worker's GPU in RUNNING.md and
+its cost ledger. The original seed, training geometry and evaluation protocol
+still apply. Earlier single-card allocations describe their dated campaigns.
+
 ## Current campaign
 
 The five-family seed replication finished on 2026-11-22. Each family has two
@@ -17,8 +28,8 @@ controller stopped after the tabs 4246 placebo, before starting round 2, which
 the user withdrew on 2026-11-18. The reviewed comparisons are in
 `pipeline/runs/seed_replication_five_family_findings.md`. Decision 0029 and
 `docs/plans/seed-replication-20261025.md` record the scope. Leave the completed
-queue stopped. Desktop access still requires the user's release. L4 GPU 0
-remains excluded.
+queue stopped. Desktop access still requires the user's release. That
+replication used GPU 1.
 
 The five-family matched-placebo campaign is complete and reviewed as of
 2026-10-25. All artifacts are harvested, all scientific/counterpart reviews
@@ -38,8 +49,8 @@ only after complete training/evaluation and technical checks; stop on unexpected
 failure, with no retry or overwrite. Check health hourly and harvest/review each
 completed placebo. Operations: `pipeline/runs/placebo-l010-20261018-ops/`.
 The older no-further-run statements below describe their original trios; this
-separate authorization admits only the five new placebo IDs. GPU 0 on L4 remains
-excluded. No replication, dose sweep or E3 is authorized.
+separate authorization admits only the five new placebo IDs. GPU 0 was excluded
+from that allocation. No replication, dose sweep or E3 is authorized.
 
 On 2026-10-21 the user authorized stopping the completed home queue's HTTP
 service so the desktop can be shut down. Monitoring now contacts L4 only.
@@ -66,8 +77,9 @@ on GPU 0, seed 4232, with the same budgets. Its protocol is
 is `/workspace/master-thesis-code-checkboxes-soft`; never sync it over the live
 GPU 1 checkout. On 2026-10-15 the user requested GPU 0 back for a colleague and
 explicitly authorized aborting checkbox E2 without a checkpoint. Its controller
-is stopped; E0/E1 and the interrupted E2 evidence are preserved. GPU 0 on gpu-l4
-remains excluded. On 2026-10-16 the user authorized continuing checkbox on the
+is stopped; E0/E1 and the interrupted E2 evidence are preserved. GPU 0 was
+released to the colleague for that campaign. On 2026-10-16 the user authorized
+continuing checkbox on the
 personal RTX 4090 host `ssh omarchy-home`, under `~/experiments/master-thesis`.
 Only E2 restarted fresh, as `e2-click-checkboxes-soft-s4232-c4096-home`; retain
 the original E0/E1. Read `click-checkboxes-soft-home-s4232-ops/CONTINUATION.md`
@@ -287,7 +299,7 @@ misdirects the next session exactly like a stale `RUNNING.md` does.
 ## Where code runs
 
 Edit and run tests on the Mac. Training and eval run on the GPU box
-(`ssh gpu-l4`, an L4 with 24 GB), which keeps its own checkout at
+(`ssh gpu-l4`, two L4s with 24 GB each), which keeps its own checkout at
 `/workspace/master-thesis-code`.
 
 ```bash

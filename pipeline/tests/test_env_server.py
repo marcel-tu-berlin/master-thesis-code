@@ -149,11 +149,17 @@ def test_build_env_server_default_geometry_matches_the_trainer():
     assert srv.max_concurrent == 32  # DEFAULT_BATCH_SIZE 4 * DEFAULT_N_ROLLOUTS 8
 
 
-def test_build_env_server_config_overrides():
+def test_build_env_server_config_overrides(monkeypatch):
     cfg = _agentic_cfg(n_rollouts=8, batch_size=1)
     cfg["training"]["env_server"] = {"repo_path": "/custom/envs", "port": 9000}
     srv = build_env_server(cfg, _Dom())
     assert srv.repo_envs_path == "/custom/envs" and srv.port == 9000
+    monkeypatch.setenv("OPENENV_SERVER_PORT", "8100")
+    assert build_env_server(cfg, _Dom()).port == 8100
+    assert cfg["training"]["env_server"]["port"] == 9000
+    monkeypatch.setenv("OPENENV_SERVER_PORT", "65536")
+    with pytest.raises(ValueError, match="port"):
+        build_env_server(cfg, _Dom())
 
 
 def test_env_merges_server_env_vars():

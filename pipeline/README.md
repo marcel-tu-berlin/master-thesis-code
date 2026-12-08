@@ -50,6 +50,14 @@ phase records the stack it ran on in `runs/<exp>/env_stamp.json`.
 
 ## Train
 
+On `gpu-l4`, assign independent jobs to physical GPUs 0 and 1. Set
+`CUDA_VISIBLE_DEVICES` per process before launch. The train and eval CLIs
+default to GPU 1 when the variable is unset. Child evaluation processes
+inherit the assignment. Set `OPENENV_SERVER_PORT` to a different free port
+for each concurrent worker (it overrides `training.env_server.port`) and
+give concurrent trainers separate `MASTER_PORT` values. Record one allocated
+card per job. Use distinct run IDs for independent training runs.
+
 ```bash
 cd pipeline
 python -m training.train --config configs/my-experiment.yaml --eval

@@ -2,6 +2,8 @@
 
 import copy
 import json
+import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +18,32 @@ from eval.checkpoints import completed, resolve_checkpoint_evals
 from eval.metrics import SampleResult, compute_metrics
 from training import batch
 from training.config_schema import resolve_checkpoint_steps, validate_config
+
+
+@pytest.mark.parametrize("entry", ["training/train.py", "eval/runner.py"])
+@pytest.mark.parametrize("device", ["0", "1", None])
+def test_cli_honors_assigned_gpu(monkeypatch, entry, device):
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    monkeypatch.setattr(os, "environ", os.environ.copy())
+    if device is None:
+        monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    else:
+        monkeypatch.setenv("CUDA_VISIBLE_DEVICES", device)
+    monkeypatch.setitem(
+        sys.modules,
+        "transformers",
+        SimpleNamespace(TrainerCallback=object, set_seed=None),
+    )
+    monkeypatch.setitem(
+        sys.modules, "training.grpo_runner", SimpleNamespace(GRPORunner=object)
+    )
+    monkeypatch.setattr(sys, "argv", [entry, "--help"])
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(
+            str(Path(__file__).resolve().parents[1] / entry), run_name="__main__"
+        )
+    assert result.value.code == 0
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == (device or "1")
 
 
 def config(steps=150):

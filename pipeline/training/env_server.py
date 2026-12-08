@@ -205,10 +205,14 @@ def build_env_server(config, domain, python=None) -> EnvServerProcess:
     Sizes MAX_CONCURRENT_ENVS to the trainer's generation_batch_size
     (batch_size * n_rollouts) so every rollout-slot client gets its own session,
     with a floor of the server's own default (8). Repo path and port come from
-    training.env_server (defaults target the L4 box clone).
+    training.env_server (defaults target the L4 box clone). A worker can
+    override the port with OPENENV_SERVER_PORT when sharing the host.
     """
     t = config.get("training", {}) or {}
     es = t.get("env_server", {}) or {}
+    port = int(os.environ.get("OPENENV_SERVER_PORT", es.get("port", 8000)))
+    if not 1 <= port <= 65535:
+        raise ValueError(f"OpenEnv server port must be between 1 and 65535, got {port}")
     env_config = t.get("env_config", {}) or {}
     # Same defaults as grpo_runner._grpo_config, imported from one place: the
     # trainer opens batch_size * n_rollouts env sessions, and a server sized
@@ -220,7 +224,7 @@ def build_env_server(config, domain, python=None) -> EnvServerProcess:
     return EnvServerProcess(
         env_module=domain.server_module,
         # One shared entry point binds the configured port for every domain.
-        port=int(es.get("port", 8000)),
+        port=port,
         repo_envs_path=es.get("repo_path", DEFAULT_REPO_ENVS_PATH),
         max_concurrent=max(8, n_envs),
         server_env=domain.server_env(env_config),
