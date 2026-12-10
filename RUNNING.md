@@ -2,7 +2,7 @@
 
 What is executing on gpu-l4.
 
-Updated: gpu-l4: 2026-12-08T22:04:06+00:00 (box time)
+Updated: gpu-l4: 2026-12-10T10:36:34+00:00 (box time)
 
 Seed 3 (decision 0030), two workers in `/workspace/master-thesis-seed3-20261208/`:
 GPU 1 `launch.py` on the frozen snapshots in `/workspace/master-thesis-seeds-20261025/`,
@@ -15,8 +15,7 @@ Workers: GPU 1: running. GPU 0: running.
 
 | Run | Phase | PID | GPU | Rough duration |
 |---|---|---|---|---|
-| e1-read-table-2-s4018 | train | 3655722 | 1 | about 1-3 days with evaluations |
-| e2-read-table-2-s4018 | queued | - | 1 | about 1-3 days with evaluations |
+| e2-read-table-2-s4018 | train | 2351437 | 1 | about 1-3 days with evaluations |
 | e2placebo-l010-read-table-2-s4018 | queued | - | 1 | about 1-3 days with evaluations |
 | e0-email-inbox-noscroll-s4241-c4096 | queued, family not yet claimed | - | 0 or 1 | about 3-6 h |
 | e1-email-inbox-noscroll-s4241-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
@@ -30,6 +29,5 @@ Workers: GPU 1: running. GPU 0: running.
 | e1-tic-tac-toe-s4245-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
 | e2-tic-tac-toe-s4245-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
 | e2placebo-l010-tic-tac-toe-s4245-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
-| e1-click-tab-2-s4247-c4096 | train | 3626798 | 0 | about 1-3 days with evaluations |
-| e2-click-tab-2-s4247-c4096 | queued | - | 0 | about 1-3 days with evaluations |
+| e2-click-tab-2-s4247-c4096 | train | 2436628 | 0 | about 1-3 days with evaluations |
 | e2placebo-l010-click-tab-2-s4247-c4096 | queued | - | 0 | about 1-3 days with evaluations |
