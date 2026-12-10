@@ -9,6 +9,9 @@ A run is paused by creating `runs/<experiment_id>/PAUSE` (any content).
 - A phase that starts while the file exists exits at once without touching the
   GPU, so a pause also holds a queue that is between two phases.
 
+Training also keeps a rolling safety checkpoint every DEFAULT_SAVE_EVERY steps,
+so an unannounced kill or reboot is continued the same way with `--resume`.
+
 Every paused process exits with PAUSE_EXIT_CODE. Continuing is: delete the
 file, then run the same command again (`training.train --resume`, or the
 unchanged eval command; `training.batch` adds `--resume` by itself). Any free
@@ -23,6 +26,7 @@ placebo shuffle start from fresh random state), which runs never were anyway.
 
 import json
 import os
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -108,9 +112,29 @@ def resume_point(run_dir, frozen: dict) -> Path | None:
     return latest_checkpoint(run_dir)
 
 
-def make_pause_callback(run_dir):
-    """A TrainerCallback that ends training with a checkpoint once PAUSE exists."""
+# Rolling safety checkpoint every this many optimizer steps, so an unannounced
+# kill or reboot loses at most this many steps (about 40 min on seed 3). One
+# LoRA checkpoint with optimizer state is a few hundred MB and seconds to write
+# against minutes per step, so it is saved synchronously. Override with
+# PIPELINE_SAVE_EVERY (0 disables).
+DEFAULT_SAVE_EVERY = 5
+
+
+def save_every_from_env() -> int:
+    return int(os.environ.get("PIPELINE_SAVE_EVERY", DEFAULT_SAVE_EVERY))
+
+
+def make_pause_callback(run_dir, save_every: int | None = None):
+    """A TrainerCallback for PAUSE and rolling safety checkpoints.
+
+    PAUSE ends training with a checkpoint after the running step. Every
+    `save_every` steps a checkpoint is saved too, and the previous rolling one
+    is deleted. The planned checkpoints (multiples of save_steps, and the last
+    step) are never deleted, so checkpoint evaluations are unchanged.
+    """
     from transformers import TrainerCallback
+
+    every = save_every_from_env() if save_every is None else int(save_every)
 
     class PauseCallback(TrainerCallback):
         def __init__(self) -> None:
@@ -123,6 +147,22 @@ def make_pause_callback(run_dir):
                 control.should_save = True
                 control.should_training_stop = True
                 self.paused_at = int(state.global_step)
+            elif every > 0 and state.global_step % every == 0:
+                control.should_save = True
+            return control
+
+        def on_save(self, args, state, control, **kwargs):
+            planned = int(args.save_steps or 0)
+            for path in Path(run_dir).glob("checkpoint-*"):
+                suffix = path.name.removeprefix("checkpoint-")
+                if not suffix.isdecimal():
+                    continue
+                step = int(suffix)
+                is_planned = step == state.max_steps or (
+                    planned > 0 and step % planned == 0
+                )
+                if step < state.global_step and not is_planned:
+                    shutil.rmtree(path, ignore_errors=True)
             return control
 
     return PauseCallback()

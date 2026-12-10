@@ -52,9 +52,11 @@ A phase that starts while PAUSE exists exits at once (code 75), and
     # eval only: python -m eval.runner --config runs/<exp>/config.yaml
 
 or rerun the same `training.batch` command, which adds `--resume` by itself.
-A hard kill also works; it continues from the newest checkpoint (100/200 or a
-pause checkpoint) instead of the last step. Pause checkpoints stay on disk
-(`save_total_limit` is off); checkpoint evaluations still use 100/200/final only.
+A hard kill or reboot also works: training saves a rolling safety checkpoint
+every 5 optimizer steps (about 40 min on seed 3, a few seconds to write; set
+`PIPELINE_SAVE_EVERY`, 0 disables), keeps only the newest one besides the
+planned 100/200/300, and `--resume` continues from the newest checkpoint.
+Checkpoint evaluations still use 100/200/final only.
 
 Verified on CPU only: TRL 1.6 GRPO with PEFT paused at step 4 of 6 with
 optimizer, scheduler and RNG saved, resumed to step 6 with the same prompt order

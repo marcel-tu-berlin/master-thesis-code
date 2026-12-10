@@ -187,3 +187,22 @@ def test_batch_train_resumes_an_existing_run(tmp_path, monkeypatch):
     batch._run_train_phase("c.yaml", "exp", smoke=False, force=False, retries=0)
     assert "--resume" not in commands[0]
     assert "--resume" in commands[1]
+
+
+def test_rolling_checkpoints_keep_only_the_newest_and_the_planned(tmp_path):
+    pytest.importorskip("transformers")
+    from training.pause import make_pause_callback
+
+    callback = make_pause_callback(tmp_path, save_every=5)
+    args = SimpleNamespace(save_steps=100)
+    control = SimpleNamespace(should_save=False, should_training_stop=False)
+    state = SimpleNamespace(global_step=105, max_steps=300)
+    callback.on_step_end(args, state, control)
+    assert control.should_save and not control.should_training_stop
+    for step in (95, 100, 105):
+        _checkpoint(tmp_path, step)
+    callback.on_save(args, state, control)
+    assert sorted(p.name for p in tmp_path.glob("checkpoint-*")) == [
+        "checkpoint-100",
+        "checkpoint-105",
+    ]

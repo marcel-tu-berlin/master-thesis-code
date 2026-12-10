@@ -11,7 +11,9 @@ What it is (`pipeline/training/pause.py`): `runs/<exp>/PAUSE` stops training
 after the running optimizer step with a full checkpoint, and stops evaluation
 between two episodes. `training.train --resume` continues from the newest
 checkpoint, scheduled and E0 evaluations continue their finished episodes, and
-`training.batch` does both by itself. Any free GPU may continue a run. Each
+`training.batch` does both by itself. Any free GPU may continue a run. Training also keeps a rolling safety
+checkpoint every 5 steps (added 2026-12-10 on the user's request, so an
+unannounced restart loses at most about 40 minutes). Each
 pause is logged in `runs/<exp>/pauses.jsonl`; the cost ledger keeps every
 attempt.
 
