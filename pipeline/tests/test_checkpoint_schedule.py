@@ -286,7 +286,14 @@ def test_failed_worker_publishes_nothing_and_resumes(scheduled, monkeypatch):
     monkeypatch.setattr(runner.subprocess, "run", fail)
     with pytest.raises(subprocess.CalledProcessError):
         runner.run_checkpoint_schedule(cfg, run_dir)
-    assert not list(Path(run_dir).rglob("episodes_*.jsonl"))
+    # Finished episodes stay in the unpublished stage so a rerun continues
+    # them (training.pause); nothing reaches a published destination.
+    published = [
+        p
+        for p in Path(run_dir).rglob("episodes_*.jsonl")
+        if runner.STAGE_DIR_NAME not in p.parts
+    ]
+    assert not published
     assert not (Path(run_dir) / "eval_report.json").exists()
     monkeypatch.setattr(runner.subprocess, "run", real_worker)
     runner.run_checkpoint_schedule(cfg, run_dir)
@@ -469,7 +476,7 @@ def test_internal_smoke_worker_stays_single(scheduled, monkeypatch):
     calls = []
     monkeypatch.setattr(domains, "build_domain", lambda c: "domain")
     monkeypatch.setattr(
-        agentic_eval, "run_agentic_eval", lambda *args: calls.append(args)
+        agentic_eval, "run_agentic_eval", lambda *args, **_: calls.append(args)
     )
     monkeypatch.setattr(
         sys,
@@ -501,7 +508,7 @@ def test_cli_without_schedule_keeps_top_level(scheduled, monkeypatch):
     calls = []
     monkeypatch.setattr(domains, "build_domain", lambda c: "domain")
     monkeypatch.setattr(
-        agentic_eval, "run_agentic_eval", lambda *args: calls.append(args)
+        agentic_eval, "run_agentic_eval", lambda *args, **_: calls.append(args)
     )
     monkeypatch.setattr(sys, "argv", ["runner", "--config", str(path)])
     runner.main()

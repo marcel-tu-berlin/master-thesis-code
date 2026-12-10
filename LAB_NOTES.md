@@ -32,6 +32,36 @@ do not follow old launch commands as the current protocol.
 - Then the narrative record, newest first, from the poly cosine re-run through the
   batch_size root cause, the e27 baseline saga, and the two e28 kills.
 
+## Pause and continue a run, 2026-12-10
+
+Decision 0031. Free a GPU without losing the run (from `pipeline/` of the
+checkout or snapshot that runs it):
+
+    touch runs/<exp>/PAUSE      # training: after the running step (about 8-9 min
+                                # on seed 3), with a checkpoint; eval: after the
+                                # running episode. The process exits with code 75.
+    nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader
+
+Stop the launcher of that card first if it would otherwise start the next cell.
+A phase that starts while PAUSE exists exits at once (code 75), and
+`training.batch` stops on 75 without retry. To continue, on any free L4:
+
+    rm runs/<exp>/PAUSE
+    CUDA_VISIBLE_DEVICES=<0|1> OPENENV_SERVER_PORT=<8000|8100> MASTER_PORT=<29501|29502> \
+      ../.venv/bin/python -m training.train --config runs/<exp>/config.yaml --resume --eval --observe-groups
+    # eval only: python -m eval.runner --config runs/<exp>/config.yaml
+
+or rerun the same `training.batch` command, which adds `--resume` by itself.
+A hard kill also works; it continues from the newest checkpoint (100/200 or a
+pause checkpoint) instead of the last step. Pause checkpoints stay on disk
+(`save_total_limit` is off); checkpoint evaluations still use 100/200/final only.
+
+Verified on CPU only: TRL 1.6 GRPO with PEFT paused at step 4 of 6 with
+optimizer, scheduler and RNG saved, resumed to step 6 with the same prompt order
+as an uninterrupted run, and the eval prefix resume reproduces the uninterrupted
+episode records. Not yet run on the box with vLLM colocate and BrowserGym (see
+BACKLOG). Seed-3 snapshots do not contain this code yet.
+
 ## Offline off-target definition version 2, 2026-11-03
 
 The bounded code review found two batch-related coverage gaps. The offline

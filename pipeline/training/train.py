@@ -30,6 +30,16 @@ from training.cost import measure_phase
 from training.env_server import build_env_server
 from training.env_stamp import write_env_stamp
 from training.grpo_runner import GRPORunner
+from training.pause import (
+    PAUSE_EXIT_CODE,
+    Paused,
+    checkpoint_global_step,
+    make_pause_callback,
+    pause_file,
+    record_pause,
+    refuse_if_paused,
+    resume_point,
+)
 from training.rewards import REWARD_REGISTRY
 from training.rewards.compose import build_composer
 from training.rewards.placebo import maybe_placebo
@@ -170,6 +180,14 @@ def main() -> None:
         help="Route GRPO rollouts through vLLM fast inference",
     )
     parser.add_argument(
+        "--resume",
+        action="store_true",
+        help=(
+            "Continue this run from its newest checkpoint (training.pause); "
+            "starts at step 0 in the same directory if none was saved yet"
+        ),
+    )
+    parser.add_argument(
         "--readiness-capture",
         action="store_true",
         help="Capture one full rollout batch and its first optimizer update",
@@ -180,6 +198,12 @@ def main() -> None:
         help="Save diagnostic prompt-groups at thirds and the last ten updates",
     )
     args = parser.parse_args()
+    if args.resume and args.overwrite:
+        parser.error("--resume and --overwrite are mutually exclusive")
+    if args.resume and args.readiness_capture:
+        parser.error(
+            "--readiness-capture records a fresh first update; not with --resume"
+        )
     if args.readiness_capture and args.smoke:
         parser.error("--readiness-capture requires the real geometry, not --smoke")
     readiness_started = time.perf_counter() if args.readiness_capture else None
@@ -208,22 +232,27 @@ def main() -> None:
     # overwrites the prior frozen config and (later) trampling checkpoints.
     existing_final = os.path.join(run_dir, "checkpoint-final")
     frozen_path = os.path.join(run_dir, "config.yaml")
-    if (
-        os.path.exists(frozen_path) or os.path.isdir(existing_final)
-    ) and not args.overwrite:
-        raise FileExistsError(
-            f"Run directory {run_dir!r} already has config.yaml or checkpoint-final/. "
-            "Pass --overwrite to replace, or change experiment_id."
-        )
-    os.makedirs(run_dir, exist_ok=True)
-
     # Persist config alongside run artifacts. Strip the runtime-only `_smoke`
     # marker so re-running eval against the frozen config does not silently
     # cap each split to 10 samples.
     frozen = {k: v for k, v in config.items() if k != "_smoke"}
-    # Exclusive creation also protects concurrent launches of the same run ID.
-    with open(frozen_path, "w" if args.overwrite else "x") as f:
-        yaml.dump(frozen, f)
+    resume_checkpoint = None
+    if args.resume:
+        resume_checkpoint = resume_point(run_dir, frozen)
+    elif (
+        os.path.exists(frozen_path) or os.path.isdir(existing_final)
+    ) and not args.overwrite:
+        raise FileExistsError(
+            f"Run directory {run_dir!r} already has config.yaml or checkpoint-final/. "
+            "Pass --overwrite to replace, --resume to continue it, or change experiment_id."
+        )
+    os.makedirs(run_dir, exist_ok=True)
+    refuse_if_paused(run_dir, "train")
+
+    if not os.path.exists(frozen_path) or not args.resume:
+        # Exclusive creation also protects concurrent launches of the same run ID.
+        with open(frozen_path, "w" if args.overwrite else "x") as f:
+            yaml.dump(frozen, f)
 
     model_config = config.get("model") or {}
     server_gpu = (
@@ -278,7 +307,15 @@ def main() -> None:
         if args.observe_groups:
             from training.group_observation import GroupObservation
 
-            group_observation = GroupObservation(run_dir, config, domain, runner)
+            group_observation = GroupObservation(
+                run_dir,
+                config,
+                domain,
+                runner,
+                resume_step=(
+                    checkpoint_global_step(resume_checkpoint) if args.resume else None
+                ),
+            )
             trainer_reward_fn = group_observation.wrap_reward(trainer_reward_fn)
 
         # The callback holds the same composer instance passed as the reward fn, so
@@ -288,6 +325,10 @@ def main() -> None:
             if hasattr(reward_fn, "pop_step_metrics")
             else []
         )
+        pause_callback = make_pause_callback(run_dir)
+        callbacks.append(pause_callback)
+        if resume_checkpoint is not None:
+            print(f"Resuming from {resume_checkpoint}")
 
         print(f"Experiment: {exp_id}  (agentic)")
         print(f"Reward components: {[type(fn).__name__ for fn, _ in components]}")
@@ -327,7 +368,19 @@ def main() -> None:
                 server=server,
                 make_factory=make_factory,
                 readiness_recorder=readiness_recorder,
+                resume_from_checkpoint=resume_checkpoint,
             )
+            if pause_callback.paused_at is not None:
+                record_pause(
+                    run_dir,
+                    "train",
+                    checkpoint=f"checkpoint-{pause_callback.paused_at}",
+                    global_step=pause_callback.paused_at,
+                )
+                raise Paused(
+                    f"Paused after step {pause_callback.paused_at}; checkpoint saved. "
+                    f"Delete {pause_file(run_dir)} and rerun with --resume."
+                )
 
             if args.observe_groups:
                 group_observation.finish()
@@ -359,4 +412,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Paused as exc:
+        print(f"⏸  {exc}", flush=True)
+        sys.exit(PAUSE_EXIT_CODE)

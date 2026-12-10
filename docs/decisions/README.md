@@ -45,3 +45,4 @@ Decision 0025 restores the original budgets and authorizes its complete restart.
 | [0028](0028-matched-placebos-across-completed-families.md) | Run five dose-matched placebos on L4 and home with bounded automatic advancement | 2026-10-18 |
 | [0029](0029-five-family-seed-replication.md) | Replicate five families on L4 GPU 1; amended to one additional seed per family | 2026-10-25, amended 2026-11-18 |
 | [0030](0030-seed3-reopens-round-2.md) | Reopen round 2 of the replication as seed 3 on L4 GPU 1 | 2026-12-08 |
+| [0031](0031-pause-and-continue-runs.md) | Runs may be paused and continued to free a GPU; a continued cell counts as run as specified | 2026-12-10 |

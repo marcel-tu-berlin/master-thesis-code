@@ -18,7 +18,7 @@ LATE_UPDATES = 10
 class GroupObservation:
     """Save the first batch, thirds, and last ten updates of a declared pilot."""
 
-    def __init__(self, run_dir, config, domain, runner) -> None:
+    def __init__(self, run_dir, config, domain, runner, resume_step=None) -> None:
         training = config["training"]
         steps = training["max_steps"]
         if steps < 3 or steps % 3 or training.get("num_iterations", 1) != 1:
@@ -35,7 +35,28 @@ class GroupObservation:
             for name, (_, _, builder) in REWARD_REGISTRY.items()
         }
         self.path = Path(run_dir) / "group_observations.jsonl"
-        self.path.touch(exist_ok=False)
+        if resume_step is None:
+            self.path.touch(exist_ok=False)
+        else:
+            self._keep_through(int(resume_step))
+
+    def _keep_through(self, step: int) -> None:
+        """On resume keep observations up to the checkpoint, drop later ones.
+
+        Steps after the checkpoint are trained again, so they are observed again.
+        A torn last line from a killed process is dropped too.
+        """
+        kept = []
+        if self.path.exists():
+            for line in self.path.read_text().splitlines():
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if record["optimizer_step"] <= step:
+                    kept.append(line)
+                    self.recorded.add(record["optimizer_step"])
+        self.path.write_text("".join(line + "\n" for line in kept))
 
     def wrap_reward(self, reward_fn):
         """Return the original reward result after observing selected batches."""

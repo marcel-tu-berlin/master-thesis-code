@@ -11,9 +11,9 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import warnings
 from pathlib import Path
+from subprocess import CalledProcessError
 
 import yaml
 
@@ -24,6 +24,9 @@ from eval.checkpoints import (
 )
 from training.config_schema import resolve_checkpoint_steps
 from training.cost import measure_phase
+from training.pause import PAUSE_EXIT_CODE, Paused, refuse_if_paused
+
+STAGE_DIR_NAME = ".checkpoint-eval-stage"
 
 
 def preflight_checkpoints(config: dict, targets) -> None:
@@ -117,30 +120,33 @@ def _run_checkpoint_schedule(config: dict, run_dir: str, checkpoint=None) -> Non
     if not protocol_path.exists():
         with protocol_path.open("x") as f:
             json.dump(protocol, f, indent=2)
-    with tempfile.TemporaryDirectory(
-        prefix=".checkpoint-eval-", dir=run_dir
-    ) as temporary:
-        temp = Path(temporary)
-        ref_path = temp / "reference.json"
-        ref_path.write_text(json.dumps(reference_data))
-        worker_config = {
-            **config,
-            "eval": {**config["eval"], "reference_report": str(ref_path)},
-        }
-        config_path = temp / "config.yaml"
-        config_path.write_text(yaml.safe_dump(worker_config))
-        for target in pending:
-            if target.checkpoint is None:
-                raise ValueError("Scheduled evaluation requires a trained checkpoint")
-            stage = temp / f"step-{target.step}"
-            # Keep timing in the canonical directory even when a failed worker's
-            # temporary outputs are discarded. Do not publish its nested timer.
-            with measure_phase(
-                target.output_dir,
-                "eval",
-                checkpoint=target.checkpoint,
-                scope="checkpoint_worker_process",
-            ):
+    # A persistent stage instead of a temporary directory: a paused or
+    # interrupted worker leaves its finished episodes there, and the next call
+    # continues them (training.pause). Nothing in it is published until a
+    # checkpoint's report is complete, exactly as before.
+    temp = Path(run_dir) / STAGE_DIR_NAME
+    temp.mkdir(parents=True, exist_ok=True)
+    ref_path = temp / "reference.json"
+    ref_path.write_text(json.dumps(reference_data))
+    worker_config = {
+        **config,
+        "eval": {**config["eval"], "reference_report": str(ref_path)},
+    }
+    config_path = temp / "config.yaml"
+    config_path.write_text(yaml.safe_dump(worker_config))
+    for target in pending:
+        if target.checkpoint is None:
+            raise ValueError("Scheduled evaluation requires a trained checkpoint")
+        stage = temp / f"step-{target.step}"
+        # Keep timing in the canonical directory even when a failed worker's
+        # temporary outputs are discarded. Do not publish its nested timer.
+        with measure_phase(
+            target.output_dir,
+            "eval",
+            checkpoint=target.checkpoint,
+            scope="checkpoint_worker_process",
+        ):
+            try:
                 subprocess.run(
                     [
                         sys.executable,
@@ -155,10 +161,18 @@ def _run_checkpoint_schedule(config: dict, run_dir: str, checkpoint=None) -> Non
                     ],
                     check=True,
                 )
-            staged_target = type(target)(target.checkpoint, target.step, str(stage))
-            if not completed(staged_target, smoke=bool(config.get("_smoke"))):
-                raise RuntimeError(f"Worker did not finish checkpoint {target.step}")
-            _publish_evaluation(stage, Path(target.output_dir))
+            except CalledProcessError as exc:
+                if exc.returncode == PAUSE_EXIT_CODE:
+                    raise Paused(
+                        f"Checkpoint {target.step} evaluation paused"
+                    ) from None
+                raise
+        staged_target = type(target)(target.checkpoint, target.step, str(stage))
+        if not completed(staged_target, smoke=bool(config.get("_smoke"))):
+            raise RuntimeError(f"Worker did not finish checkpoint {target.step}")
+        _publish_evaluation(stage, Path(target.output_dir))
+        shutil.rmtree(stage)
+    shutil.rmtree(temp)
 
 
 def _publish_evaluation(stage: Path, destination: Path) -> None:
@@ -285,6 +299,7 @@ def main() -> None:
 
     exp_id = config["experiment_id"]
     run_dir = os.path.join("runs", exp_id)
+    refuse_if_paused(run_dir, "eval")
 
     if args.smoke:
         conflict = smoke_conflict(run_dir)
@@ -326,8 +341,17 @@ def main() -> None:
 
     from eval.agentic_eval import run_agentic_eval
 
-    run_agentic_eval(config, checkpoint, domain, run_dir)
+    # Continue a split's finished episodes (training.pause) unless this
+    # destination already holds a finished report, which is rewritten as before.
+    resume = bool(args.output_dir) or not os.path.exists(
+        os.path.join(run_dir, "eval_report.json")
+    )
+    run_agentic_eval(config, checkpoint, domain, run_dir, resume=resume)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Paused as exc:
+        print(f"⏸  {exc}", flush=True)
+        sys.exit(PAUSE_EXIT_CODE)

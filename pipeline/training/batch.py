@@ -29,12 +29,17 @@ import yaml
 # Allow running as: python -m training.batch
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
+from training.pause import PAUSE_EXIT_CODE
+
 PHASE_TRAIN = "train"
 PHASE_EVAL = "eval"
 
 STATUS_OK = "ok"
 STATUS_SKIP = "skip"
 STATUS_FAIL = "fail"
+# The phase stopped at a clean boundary because runs/<exp>/PAUSE exists
+# (training.pause). The batch stops too, so the GPU is really free.
+STATUS_PAUSED = "paused"
 
 
 @dataclass
@@ -141,6 +146,8 @@ def _run_phase(cmd: list[str], log_path: str, retries: int) -> tuple[str, int, f
         rc = _tee_subprocess(cmd, log_path)
         if rc == 0:
             return STATUS_OK, attempts, time.time() - t0
+        if rc == PAUSE_EXIT_CODE:
+            return STATUS_PAUSED, attempts, time.time() - t0
         print(f"⚠  Exit {rc} on attempt {attempts}/{retries + 1}", flush=True)
     return STATUS_FAIL, attempts, time.time() - t0
 
@@ -261,6 +268,9 @@ def _run_train_phase(
         cmd.append("--smoke")
     if force:
         cmd.append("--overwrite")
+    elif os.path.exists(os.path.join(_run_dir(exp_id), "config.yaml")):
+        # A paused or interrupted run continues from its newest checkpoint.
+        cmd.append("--resume")
     if vllm:
         cmd.append("--vllm")
 
@@ -325,7 +335,9 @@ def _format_duration(sec: float) -> str:
 
 
 def _status_icon(status: str) -> str:
-    return {STATUS_OK: "✓", STATUS_SKIP: "·", STATUS_FAIL: "✗"}.get(status, "?")
+    return {STATUS_OK: "✓", STATUS_SKIP: "·", STATUS_FAIL: "✗", STATUS_PAUSED: "⏸"}.get(
+        status, "?"
+    )
 
 
 def _write_summary(
@@ -515,6 +527,7 @@ def main() -> None:
         results.append(new)
         return new
 
+    paused = False
     # Train + eval per experiment (eval inside the loop, not at end, so an
     # experiment's report exists before the next one starts - useful for tail -f).
     for path, exp_id, slug in headers:
@@ -530,6 +543,9 @@ def main() -> None:
                 retries=args.retries,
                 vllm=args.vllm,
             )
+            if r.phases[PHASE_TRAIN].status == STATUS_PAUSED:
+                paused = True
+                break
             # If train failed and eval would need that checkpoint, skip eval rather
             # than launching it pointlessly.
             if args.eval and r.phases[PHASE_TRAIN].status == STATUS_FAIL:
@@ -551,6 +567,9 @@ def main() -> None:
                 # pre-existing checkpoint. Otherwise eval.runner would crash.
                 require_checkpoint=not args.train,
             )
+            if r.phases[PHASE_EVAL].status == STATUS_PAUSED:
+                paused = True
+                break
             # T0.5 backstop: if the eval phase produced no report (skipped before
             # the subprocess ran, or a hard crash that beat runner.py's own stub),
             # drop one so the run still shows up in auto-compare.
@@ -575,6 +594,13 @@ def main() -> None:
     print(f"\nSummary written: {summary_path}")
     print(f"Total wall time: {_format_duration(total)}")
 
+    if paused:
+        print(
+            "⏸  Paused (runs/<exp>/PAUSE). Delete the file and rerun the same "
+            "batch command to continue.",
+            flush=True,
+        )
+        sys.exit(PAUSE_EXIT_CODE)
     # Exit non-zero if any experiment had a hard failure, so wrapping shell
     # scripts / cron jobs can detect it.
     if any(pr.status == STATUS_FAIL for r in results for pr in r.phases.values()):

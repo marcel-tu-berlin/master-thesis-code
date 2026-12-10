@@ -403,6 +403,7 @@ class GRPORunner:
         server=None,
         make_factory=None,
         readiness_recorder=None,
+        resume_from_checkpoint=None,
     ) -> None:
         # Agentic path: the runner owns the env-server subprocess lifecycle.
         # `server` is an unstarted EnvServerProcess; once it is up, build the
@@ -450,7 +451,14 @@ class GRPORunner:
             if readiness_recorder is not None:
                 readiness_recorder.record_trainer_settings(trainer)
                 readiness_recorder.record_parameters("before", self.model)
-            trainer.train()
+            # resume_from_checkpoint (training.pause): the Trainer restores
+            # adapter, optimizer, scheduler, RNG and trainer state, and TRL
+            # regenerates the rollout buffer for the first resumed step.
+            trainer.train(
+                resume_from_checkpoint=(
+                    str(resume_from_checkpoint) if resume_from_checkpoint else None
+                )
+            )
             if readiness_recorder is not None:
                 readiness_recorder.record_parameters("after", self.model)
             self._save_train_log(trainer, output_dir)

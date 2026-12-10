@@ -14,6 +14,12 @@ and rejected alternatives belong in the decision records or history, not here.
   gui/$(id -u)/local.seed3-monitor`) once all 20 cells are harvested.
 - After all 20 cells: per-seed analysis under the preregistration, then the
   thesis updates listed in the plan.
+- Pause and continue (decision 0031): run one real pause and resume on the box
+  (vLLM colocate, BrowserGym, a few steps on a throwaway experiment ID) once a
+  card is free, at the latest after the two seed-3 E2 runs. Then bring the mode
+  into the seed-3 snapshots as a worker variant at the next launcher restart
+  (`pause.py`, `train.py`, `batch.py`, `grpo_runner.py`, `group_observation.py`,
+  `eval/runner.py`, `eval/agentic_eval.py`, updated expected hashes).
 
 ## Subsequent studies
 

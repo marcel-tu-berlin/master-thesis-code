@@ -16,6 +16,7 @@ from eval.checkpoints import checkpoint_step, refuse_existing_outputs
 from eval.metrics import SampleResult, compute_metrics, load_reference_thresholds
 from training.config_schema import SEED_BLOCK, resolve_max_turns
 from training.cost import measure_phase
+from training.pause import Paused, pause_requested, record_pause
 
 # Held-out offset: training takes the bottom of a seed's block, so eval at
 # block + OFFSET evaluates on questions the model was not trained on.
@@ -145,7 +146,7 @@ def _no_call_reason(n_tokens: int, gen_cap: int | None) -> str:
 
 
 def _run_episodes(
-    env, n: int, seed_base: int, gen_fn, gen_cap=None, on_result=None
+    env, n: int, seed_base: int, gen_fn, gen_cap=None, on_result=None, start=0
 ) -> list[SampleResult]:
     """Run n single-step episodes. gen_fn(question) -> (answer_str|None, n_tokens).
 
@@ -155,7 +156,7 @@ def _run_episodes(
     indistinguishable from "answered wrong" (both score 0.0).
     """
     results = []
-    for i in range(n):
+    for i in range(start, n):
         episode_started = time.perf_counter()
         question = env.reset(seed=seed_base + i)
         inference_started = time.perf_counter()
@@ -228,8 +229,13 @@ def _run_multiturn_episodes(
     gen_cap=None,
     count_tokens=None,
     on_result=None,
+    start=0,
 ):
     """Run n multi-turn episodes greedily, tool-agnostic.
+
+    `start` skips episodes 0..start-1, which a paused evaluation already wrote
+    (training.pause). Each episode depends only on its own seed, so the
+    remaining ones run exactly as they would have.
 
     turn_fn(messages, budget) -> (message, [(tool_name, arguments), ...],
     n_tokens) produces one greedy model turn given the running message list and
@@ -275,7 +281,7 @@ def _run_multiturn_episodes(
     reward alone.
     """
     results = []
-    for i in range(n):
+    for i in range(start, n):
         episode_started = time.perf_counter()
         inference_seconds = 0.0
         obs = env.reset(seed=seed_base + i)
@@ -505,6 +511,43 @@ def _episode_line(index: int, seed: int, r) -> str:
     return json.dumps(line) + "\n"
 
 
+def _load_finished_episodes(path, n: int, seed_base: int) -> list[SampleResult]:
+    """Read back the episodes a paused or interrupted split already finished.
+
+    Only an unbroken prefix 0..k-1 with the expected seeds is reused. A torn
+    last line (killed mid-write) ends the prefix. The file is rewritten to that
+    prefix so appending continues it. A file that does not belong to this split
+    (wrong index or seed) is refused rather than overwritten.
+    """
+    if not os.path.exists(path):
+        return []
+    with open(path) as f:
+        lines = f.read().splitlines()
+    prior: list[SampleResult] = []
+    kept: list[str] = []
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            break
+        index = len(prior)
+        if record.get("index") != index or record.get("seed") != seed_base + index:
+            raise ValueError(
+                f"{path} does not continue this split at episode {index}; "
+                "move it aside to start the split from scratch"
+            )
+        if index >= n:
+            break
+        fields = {
+            k: v for k, v in record.items() if k in SampleResult.__dataclass_fields__
+        }
+        prior.append(SampleResult(**fields))
+        kept.append(line)
+    with open(path, "w") as f:
+        f.write("".join(line + "\n" for line in kept))
+    return prior
+
+
 def _reference_thresholds(eval_cfg: dict) -> dict:
     """Per-split over/under-thinking thresholds from `eval.reference_report`.
 
@@ -591,7 +634,9 @@ def _resolve_splits(config, base_n: int) -> list[dict]:
     ]
 
 
-def run_agentic_eval(config, checkpoint_dir, domain, run_dir, n_episodes=None) -> dict:
+def run_agentic_eval(
+    config, checkpoint_dir, domain, run_dir, n_episodes=None, resume=False
+) -> dict:
     """Evaluate a trained agentic policy over held-out env episodes.
 
     Loads the LoRA checkpoint, launches the OpenEnv server (no Docker), runs
@@ -609,13 +654,17 @@ def run_agentic_eval(config, checkpoint_dir, domain, run_dir, n_episodes=None) -
         conflict = smoke_conflict(run_dir)
         if conflict:
             raise FileExistsError(conflict)
-    if (config.get("eval") or {}).get("checkpoint_schedule"):
+    if (config.get("eval") or {}).get("checkpoint_schedule") and not resume:
         refuse_existing_outputs(run_dir)
     with measure_phase(run_dir, "eval", checkpoint=checkpoint_dir):
-        return _run_agentic_eval(config, checkpoint_dir, domain, run_dir, n_episodes)
+        return _run_agentic_eval(
+            config, checkpoint_dir, domain, run_dir, n_episodes, resume=resume
+        )
 
 
-def _run_agentic_eval(config, checkpoint_dir, domain, run_dir, n_episodes=None) -> dict:
+def _run_agentic_eval(
+    config, checkpoint_dir, domain, run_dir, n_episodes=None, resume=False
+) -> dict:
     import torch
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
@@ -695,6 +744,10 @@ def _run_agentic_eval(config, checkpoint_dir, domain, run_dir, n_episodes=None) 
         ),
     )
     split_metrics = {}
+    # PAUSE lives in the experiment's own directory, also for a staged
+    # checkpoint worker whose run_dir is a temporary stage.
+    exp_id = config.get("experiment_id")
+    pause_dir = os.path.join("runs", exp_id) if exp_id else None
     for split in splits:
         n = split["n_episodes"]
         if config.get("_smoke"):
@@ -715,13 +768,32 @@ def _run_agentic_eval(config, checkpoint_dir, domain, run_dir, n_episodes=None) 
         # Opened before the try so `finally` can always close it: a failure in
         # make_env_factory would otherwise leave the name unbound and raise
         # NameError from the cleanup, masking the real error.
+        ep_path = os.path.join(run_dir, f"episodes_{split['name']}.jsonl")
+        # Resume (training.pause): keep the finished prefix of this split and
+        # run only the rest. Without resume the file starts empty, as before.
+        prior = _load_finished_episodes(ep_path, n, seed_base) if resume else []
+        if prior:
+            print(
+                f"Resuming [{split['name']}] after {len(prior)}/{n} finished episodes"
+            )
+        if len(prior) == n:
+            split_metrics[split["name"]] = compute_metrics(
+                prior, **thresholds.get(split["name"], {})
+            )
+            continue
         ep_file = open(  # noqa: SIM115 - closed in the finally below
-            os.path.join(run_dir, f"episodes_{split['name']}.jsonl"), "w"
+            ep_path, "a" if resume else "w"
         )
 
-        def on_result(i, r, _f=ep_file, _base=seed_base):
+        def on_result(i, r, _f=ep_file, _base=seed_base, _n=n):
             _f.write(_episode_line(i, _base + i, r))
             _f.flush()
+            # Pause between episodes: everything finished is on disk.
+            if pause_dir is not None and pause_requested(pause_dir):
+                record_pause(
+                    pause_dir, "eval", checkpoint=checkpoint_dir, episodes_done=i + 1
+                )
+                raise Paused(f"Evaluation paused after episode {i + 1}/{_n}")
 
         try:
             server.start()
@@ -787,11 +859,19 @@ def _run_agentic_eval(config, checkpoint_dir, domain, run_dir, n_episodes=None) 
                     gen_cap=max_new,
                     count_tokens=count_text_tokens,
                     on_result=on_result,
+                    start=len(prior),
                 )
             else:
                 results = _run_episodes(
-                    env, n, seed_base, gen_fn, gen_cap=max_new, on_result=on_result
+                    env,
+                    n,
+                    seed_base,
+                    gen_fn,
+                    gen_cap=max_new,
+                    on_result=on_result,
+                    start=len(prior),
                 )
+            results = prior + results
         finally:
             ep_file.close()
             server.stop()
