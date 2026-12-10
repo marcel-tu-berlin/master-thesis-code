@@ -109,11 +109,8 @@ def cohen_kappa(a: list[bool], b: list[bool]) -> float | None:
 def compare(
     order: list[str], answers: dict[str, dict[str, str]], key: dict[str, Any]
 ) -> dict[str, Any]:
-    """Human answers against the Fable (final) and Opus labels of the key."""
-    raters = {
-        "fable": {t: key[t]["fable"] for t in order},
-        "opus": {t: key[t] for t in order},
-    }
+    """Human answers against the final Fable census labels of the key."""
+    raters = {"fable": {t: key[t]["fable"] for t in order}}
     human = {t: {b: answers[t][b] == "y" for b in BUCKETS} for t in order}
     summary = []
     for model, labels in raters.items():
@@ -134,15 +131,13 @@ def compare(
             )
     rows = []
     for t in order:
-        f, o = raters["fable"][t], raters["opus"][t]
+        f = raters["fable"][t]
         rows.append(
             {
                 "id": t,
                 "human": {b: answers[t][b] for b in BUCKETS},
                 "fable": {b: "y" if f[KEY_NAMES[b]] else "n" for b in BUCKETS},
-                "opus": {b: "y" if o[KEY_NAMES[b]] else "n" for b in BUCKETS},
                 "fable_reason": f.get("reason", ""),
-                "opus_reason": o.get("reason", ""),
                 "note": answers[t].get("note", ""),
             }
         )
@@ -152,7 +147,7 @@ def compare(
 def write_comparison(d: Path, result: dict[str, Any]) -> None:
     with (d / COMPARE_CSV).open("w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["id", "bucket", "human", "fable", "opus", "fable_reason"])
+        w.writerow(["id", "bucket", "human", "fable", "fable_reason"])
         for r in result["rows"]:
             for b in BUCKETS:
                 w.writerow(
@@ -161,7 +156,6 @@ def write_comparison(d: Path, result: dict[str, Any]) -> None:
                         b,
                         r["human"][b],
                         r["fable"][b],
-                        r["opus"][b],
                         r["fable_reason"],
                     ]
                 )
@@ -246,15 +240,15 @@ function show(){const t=T[i];document.getElementById('title').textContent=t.id;
  document.getElementById('note').value=a.note||'';nav();llmBox()}
 function llmBox(){const el=document.getElementById('llm');if(!C){el.style.display='none';return}
  const r=C.rows.find(r=>r.id==T[i].id);el.style.display='block';
- el.innerHTML='<b>LLM labels</b> (you / Fable / Opus)<br>'+BK.map(b=>`${b}: ${r.human[b]} / ${r.fable[b]} / ${r.opus[b]}`).join('<br>')+
- '<br><i>Fable:</i> '+esc(r.fable_reason)+'<br><i>Opus:</i> '+esc(r.opus_reason)}
+ el.innerHTML='<b>LLM labels</b> (you / Fable)<br>'+BK.map(b=>`${b}: ${r.human[b]} / ${r.fable[b]}`).join('<br>')+
+ '<br><i>Fable:</i> '+esc(r.fable_reason)}
 function showCmp(){const k=v=>v==null?'n/a':v.toFixed(2);
- let h='<h2>Abgleich: du gegen die LLM-Labels</h2><p>Fable 5.2 liefert die finalen Labels, Opus 5.5 steht zum Vergleich daneben. Deine Antworten sind jetzt gesperrt. Gespeichert in human_check_comparison.csv und .md.</p>';
+ let h='<h2>Abgleich: du gegen die LLM-Labels</h2><p>Verglichen wird mit den finalen Labels des Fable-5.2-Zensus (effort medium). Deine Antworten sind jetzt gesperrt. Gespeichert in human_check_comparison.csv und .md.</p>';
  h+='<table class="c"><tr><th>model</th><th>bucket</th><th>agreement</th><th>you yes</th><th>model yes</th><th>kappa</th></tr>'+
   C.summary.map(s=>`<tr><td>${s.model}</td><td>${s.bucket}</td><td>${s.agree}/${s.n}</td><td>${s.human_yes}</td><td>${s.model_yes}</td><td>${k(s.kappa)}</td></tr>`).join('')+'</table>';
- h+='<h3>Pro Trace (du / Fable / Opus), rot = du und Fable weichen ab</h3><table class="c"><tr><th>trace</th>'+BK.map(b=>`<th>${b}</th>`).join('')+'<th>Fable reason</th><th>your note</th></tr>';
+ h+='<h3>Pro Trace (du / Fable), rot = du und Fable weichen ab</h3><table class="c"><tr><th>trace</th>'+BK.map(b=>`<th>${b}</th>`).join('')+'<th>Fable reason</th><th>your note</th></tr>';
  C.rows.forEach((r,j)=>{h+=`<tr><td><a href="#" data-j="${T.findIndex(t=>t.id==r.id)}">${r.id}</a></td>`+
-  BK.map(b=>`<td class="${r.human[b]==r.fable[b]?'ok':'x'}">${r.human[b]} / ${r.fable[b]} / ${r.opus[b]}</td>`).join('')+
+  BK.map(b=>`<td class="${r.human[b]==r.fable[b]?'ok':'x'}">${r.human[b]} / ${r.fable[b]}</td>`).join('')+
   `<td>${esc(r.fable_reason)}</td><td>${esc(r.note||'')}</td></tr>`});
  document.getElementById('main').innerHTML=h+'</table>';document.getElementById('main').scrollTop=0}
 document.getElementById('main').onclick=e=>{if(e.target.dataset.j){e.preventDefault();i=+e.target.dataset.j;show()}};

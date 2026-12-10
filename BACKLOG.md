@@ -36,15 +36,16 @@ and rejected alternatives belong in the decision records or history, not here.
 
 ## Qualitative LLM trace review (decided 2026-12-07)
 
-Files: `pipeline/runs/llm-review-20261207/` (rubric, findings, sample labels,
-scripts). Descriptive only, changes no chapter-5 verdict.
+Files: `pipeline/runs/llm-review-20261207/` (rubric, scripts). Descriptive
+only, changes no chapter-5 verdict. Final labels: Fable 5.2 census at effort
+medium over all 8,000 seed-1/2 traces (done 2026-12-10, pack seed 20261210),
+`census_labels_fable_medium.json`. Earlier sample and pilot labels are a test
+run only and are not used.
 
 - Human check: label the 50 blinded traces in
   `runs/llm-review-20261207/human-check/` with
   `python -m trajectory_review.human_check_ui --dir runs/llm-review-20261207/human-check`
   (run from `pipeline/`), then press "Abgleich mit LLM" for the comparison with
-  the Fable and Opus labels. The set already uses the L4 traces.
-- Fable 5.2 full census of the remaining 6,400 traces: the trace set is final
-  for the existing cells (L4 replacements reviewed 2026-12-08), but wait for the
-  decision on a third seed. Run once, in daily blocks of about 80 packages, each
-  block only after the author's go (usage limit).
+  the census labels.
+- Seed-3 traces: review after seed 3 with identical settings (Fable 5.2, medium,
+  same rubric and prompt).
