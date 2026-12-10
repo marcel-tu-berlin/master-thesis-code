@@ -34,3 +34,14 @@ What it means for the study:
 Seed 3 runs on frozen snapshots that predate this mode. It reaches a snapshot
 only when that worker is next restarted, as a documented worker variant (like
 the GPU 0 patch of decision 0030).
+
+## Addendum 2026-12-10: seed 3 redeployed with this mode
+
+The user asked to stop both seed-3 workers ahead of a possible server restart
+(the two E2 cells had no checkpoint) and to continue seed 3 with this mode. Both
+E2 cells restarted from step 0 under their original run IDs; the partial
+directories hold no result and are archived, not reused. The snapshots received
+only the pause and rolling-checkpoint code; worker and launcher changes are
+limited to continuing an existing cell, treating exit 75 as paused, and
+accepting paused attempts in the technical review. Every other check stays.
+Details and commands: LAB_NOTES, "Seed 3 with pause and continue".

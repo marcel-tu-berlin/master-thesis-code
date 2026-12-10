@@ -58,11 +58,56 @@ every 5 optimizer steps (about 40 min on seed 3, a few seconds to write; set
 planned 100/200/300, and `--resume` continues from the newest checkpoint.
 Checkpoint evaluations still use 100/200/final only.
 
-Verified on CPU only: TRL 1.6 GRPO with PEFT paused at step 4 of 6 with
-optimizer, scheduler and RNG saved, resumed to step 6 with the same prompt order
-as an uninterrupted run, and the eval prefix resume reproduces the uninterrupted
-episode records. Not yet run on the box with vLLM colocate and BrowserGym (see
-BACKLOG). Seed-3 snapshots do not contain this code yet.
+Verified on CPU (TRL 1.6 GRPO with PEFT: same prompt order, optimizer,
+scheduler and RNG after resume) and on the box on 2026-12-10 with vLLM colocate
+and BrowserGym, throwaway IDs `pausetest-*` in the main checkout: a smoke
+training paused on GPU 1 (exit 75, checkpoint, `pauses.jsonl`) and finished on
+GPU 0; a SIGKILL of the whole training group after a checkpoint resumed with a
+continuous train log and group observations (steps 1-3); a real checkpoint
+evaluation paused after 2 of 4 episodes and continued episodes 2-3, then
+published all reports. A checkpoint is 211 MB and takes about 0.6 s to write.
+Paused and killed attempts stay in the cost ledger as failed or unfinished.
+
+Trap: a `--smoke` checkpoint evaluation cannot be continued. The smoke guard
+sees the paused stage's episodes without a report and refuses. Real runs are
+not affected; give a smoke test a fresh experiment ID instead.
+
+### Seed 3 with pause and continue (since 2026-12-10)
+
+Both workers were stopped at 13:46 UTC ahead of a possible server restart and
+restarted at 14:09 UTC with this mode. The two E2 cells had no checkpoint
+(steps 31 and 21) and restarted from step 0 under the same run IDs. Their
+partial directories, worker logs and the launcher state files are in
+`/workspace/master-thesis-seed3-20261208/archive-stopped-20261210/`.
+
+`make_pause.py` in that directory did the redeployment and records it:
+originals in `pre-pause/`; snapshot code patched with only the
+`pipeline/training` + `pipeline/eval` diff of 7923fc5 and 381dbb9 (`snap.diff`);
+new source hashes in `gpu1/pause-patch.json` and `gpu0/pause-patch.json`, which
+the workers merge into the frozen manifest hashes; a GPU 1 worker variant in
+`gpu1/worker.py` (the frozen `worker.py` and the manifests are untouched); all
+worker and launcher changes in `pause.diff`. `preflight_pause.py` passed for all
+nine snapshots (logs `preflight-pause-*.log`).
+
+What the workers and launchers now do:
+
+- Pause a cell: `touch <pipeline>/runs/<run>/PAUSE`, where `<pipeline>` is
+  `/workspace/master-thesis-seeds-20261025/<family>/pipeline` for a GPU 1
+  family and `/workspace/master-thesis-seed3-20261208/gpu0/<family>/pipeline`
+  for a GPU 0 family (see `claims/`). The worker records the cell as `paused`
+  and the launcher stops with status `paused`, so the card is free. A paused
+  cell is not a failure.
+- Continue: `rm` the PAUSE file, then start that card's launcher with the
+  restart command in `docs/plans/seed3-20261207.md`. The launcher continues
+  the families this card claimed, skips cells with a valid review, and the
+  worker continues an existing run directory (`--resume`, or evaluation only
+  once `checkpoint-final` exists).
+- After an unannounced reboot: the same restart. At most the steps since the
+  last rolling checkpoint (5) are lost.
+- The technical review accepts paused or killed attempts beside the planned
+  complete ones (one train plus three evaluations, or one E0 evaluation).
+- A seed-3 cell continues on the card of its worker. Moving it to the other
+  card would need the other tree's snapshot and ports and is not wired.
 
 ## Offline off-target definition version 2, 2026-11-03
 
