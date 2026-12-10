@@ -2,7 +2,7 @@
 
 What is executing on gpu-l4.
 
-Updated: gpu-l4: 2026-12-10T15:16:27+00:00 (box time)
+Updated: gpu-l4: 2026-12-10T15:16:47+00:00 (box time)
 
 Seed 3 (decision 0030), two workers in `/workspace/master-thesis-seed3-20261208/`:
 GPU 1 `launch.py` on the frozen snapshots in `/workspace/master-thesis-seeds-20261025/`,
@@ -12,7 +12,7 @@ System NVIDIA driver (580.196.07 since 2026-12-10, not pinned). Updated hourly b
 Pause a cell with `touch <pipeline>/runs/<run>/PAUSE`; continue by removing it and restarting
 the launcher (LAB_NOTES, "Seed 3 with pause and continue").
 
-Workers: GPU 1: running (launcher gone). GPU 0: running (launcher gone).
+Workers: GPU 1: running. GPU 0: running.
 
 | Run | Phase | PID | GPU | Rough duration |
 |---|---|---|---|---|
