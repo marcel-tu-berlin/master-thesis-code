@@ -51,3 +51,20 @@ hashes of those three files. Its receipts also record the variant and patch
 hashes. Diffs and hashes: `pipeline/runs/seed3-20261208-ops/gpu0-evidence/`.
 The same read-only preflight passed on GPU 0 for inbox, checkbox, tic-tac-toe
 and tabs.
+
+## Addendum 2026-12-10: driver version recorded, no longer pinned
+
+A reboot of gpu-l4 on 2026-12-10 (about 14:21 UTC) loaded NVIDIA kernel module
+580.196.07 and kernel 6.8.0-155 (before: 580.178.04 and 6.8.0-146). The user
+decided that seed 3 continues on the new driver and that a driver version jump
+of this size is irrelevant to what the thesis analyses. From then on the seed-3
+launchers and workers use the system NVIDIA libraries and no longer assert the
+driver version or the kernel string. Still checked: GPU UUID and model (an L4),
+the Python stack and package versions, and every source hash. The driver
+version stays recorded in each attempt's evidence.
+
+Seed-3 cells completed before 2026-12-10 ran on 580.178.04; the two E2 cells
+running then and all later cells run on 580.196.07. This is a qualification of
+the seed-3 results, not a check. Script, backup and diff:
+`/workspace/master-thesis-seed3-20261208/make_driver.py`, `pre-driver/`,
+`driver.diff`.

@@ -109,6 +109,12 @@ What the workers and launchers now do:
 - A seed-3 cell continues on the card of its worker. Moving it to the other
   card would need the other tree's snapshot and ports and is not wired.
 
+Since the 2026-12-10 reboot seed 3 runs on driver 580.196.07 with the system
+libraries; the driver and kernel versions are recorded, not asserted (decision
+0030 addendum, `make_driver.py`). After any reboot, restart the MiniWoB server
+first: `cd /workspace/miniwob-plusplus/miniwob/html && setsid nohup python3 -m
+http.server 8080 --bind 127.0.0.1 > /tmp/miniwob-http.log 2>&1 < /dev/null &`.
+
 ## Offline off-target definition version 2, 2026-11-03
 
 The bounded code review found two batch-related coverage gaps. The offline
