@@ -2,7 +2,7 @@
 
 What is executing on gpu-l4.
 
-Updated: gpu-l4: 2026-12-11T16:13:00+00:00 (box time)
+Updated: gpu-l4: 2026-12-11T20:13:13+00:00 (box time)
 
 Seed 3 (decision 0030), two workers in `/workspace/master-thesis-seed3-20261208/`:
 GPU 1 `launch.py` on the frozen snapshots in `/workspace/master-thesis-seeds-20261025/`,
@@ -29,5 +29,5 @@ Workers: GPU 1: running. GPU 0: running.
 | e1-tic-tac-toe-s4245-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
 | e2-tic-tac-toe-s4245-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
 | e2placebo-l010-tic-tac-toe-s4245-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
-| e2-click-tab-2-s4247-c4096 | train | 4112 | 0 | about 1-3 days with evaluations |
+| e2-click-tab-2-s4247-c4096 | eval | 4112 | 0 | about 1-3 days with evaluations |
 | e2placebo-l010-click-tab-2-s4247-c4096 | queued | - | 0 | about 1-3 days with evaluations |
