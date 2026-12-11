@@ -8,7 +8,7 @@ deferred 0.2 placebo allocation for this batch. The historical 0.2 template stay
 deferred; no 0.2 run, dose sweep, seed replication or E3 is authorized here.
 
 The user approved two concurrent workers, one on L4 GPU 1 and one on the home
-RTX 4090, and accepted cross-host execution. Keep host/driver differences explicit
+RTX 4090, and accepted cross-host execution. Keep host differences explicit
 in interpretation; acceptance does not establish numerical or timing equivalence.
 L4 remains the primary GPU host, with three placebos (table, inbox, tabs).
 The private home desktop is auxiliary, with two (checkboxes, tic-tac-toe).

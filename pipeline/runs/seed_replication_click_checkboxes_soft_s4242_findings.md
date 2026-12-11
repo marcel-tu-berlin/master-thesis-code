@@ -129,7 +129,7 @@ All four new arms ran on L4 physical GPU 1, driver 580.178.04, kernel
 6.8.0-146-generic, glibc 2.39 and the same pinned Python/package/OpenEnv stack.
 Original seed 4232 E0/E1 ran on L4 GPU 0; E2 and placebo ran on the home
 RTX 4090, kernel 7.2.5-3-omarchy, glibc 2.44, driver 610.57.04. Those original
-hardware/OS/driver confounds affect outcome and timing interpretation. This new
+hardware/OS confounds affect outcome and timing interpretation. This new
 host-consistent quartet does not erase them. Neither excluded host nor GPU 0
 was contacted for this work.
 

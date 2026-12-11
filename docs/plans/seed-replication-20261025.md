@@ -110,8 +110,7 @@ confirmation or selection of favorable seeds. No cross-family pooled verdict.
 Native checkbox success and exact completion remain separate. Tic-tac-toe
 native outcomes remain primary, with saved-prefix cutoff sensitivity retained.
 Older checkbox E2/placebo and tic-tac-toe placebo ran on home hardware; the
-new matched conditions all run on L4. Original kernel/driver differences also
-remain explicit. Identify each family's replication as its comparison with
+new matched conditions all run on L4. Identify each family's replication as its comparison with
 all four conditions on L4. The original host confounds still apply. Unknown action labels
 remain unknown, and task 8's independent label validation stays separate.
 

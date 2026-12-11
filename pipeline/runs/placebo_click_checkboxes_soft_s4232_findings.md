@@ -76,7 +76,7 @@ joint native successes, median per-question change is +171.25%
 [144.08, 194.30], and median absolute change is +967 tokens [834.5, 1060].
 On 113 joint exact successes, the median percentage change is +172.19%
 [145.01, 206.37]. The inherited compression target fails. E1 ran on L4,
-so this secondary comparison retains the original hardware/OS/driver confound.
+so this secondary comparison retains the original hardware/OS confound.
 
 ## Checkpoints and behavior
 

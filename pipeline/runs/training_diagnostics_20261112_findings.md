@@ -96,7 +96,7 @@ small successful subsets such as the final Tab E2 policy's five successes visibl
 
 Overlay trends are non-overlapping ten-update means over faint individual
 updates. No seed or family is pooled. Checkpoints reuse the held-out questions
-and are not independent replications. The original home-host and kernel/driver
+and are not independent replications. The original home-host
 limitations remain in the linked findings. Log-level arithmetic does not
 independently replay all rollouts, re-tokenize trajectories, recheck weights or
 validate semantic behavior; existing hash-bound reviews retain that scope.

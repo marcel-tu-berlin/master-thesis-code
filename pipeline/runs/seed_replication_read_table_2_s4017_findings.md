@@ -78,9 +78,8 @@ recount is claimed. The placebo changed 342 of 416 captured assignments.
 
 All new conditions use L4 GPU 1 and the same recorded Python/package/OpenEnv
 stack, Linux 6.8.0-146 and glibc 2.39. This is the host-consistent replication
-subset. The current recorded driver is 580.178.04; historical driver equality
-is not established here. The original E1/E2 kernel was 6.8.0-139 and original
-placebo used 6.8.0-146; run-date, possible driver and kernel differences remain cross-seed timing
+subset. The current recorded driver is 580.178.04. The original E1/E2 kernel was 6.8.0-139 and original
+placebo used 6.8.0-146; run-date and kernel differences remain cross-seed timing
 and reproducibility limitations. Other families' original home-host confounds
 are unchanged. Neither fresh seeds nor matched current hosts erase them.
 

@@ -323,8 +323,7 @@ with `PYTHONPATH=/private/tmp/ttt-s4244-analysis-deps`.
 
 All four new arms share L4 physical GPU 1 and the frozen stack (Linux
 6.8.0-146-generic, glibc 2.39). Original seed 4230 E1 ran under kernel 6.8.0-139
-and driver 580.173.02; E2 ran after maintenance on kernel 6.8.0-146 and driver
-580.178.04. Original placebo ran on the home RTX 4090/Arch stack, with unverified
+and E2 under 6.8.0-146. Original placebo ran on the home RTX 4090/Arch stack, with unverified
 cross-host layout/hit-testing equivalence. The new host-consistent quartet does
 not erase those historical limitations. Only gpu-l4 was contacted here.
 

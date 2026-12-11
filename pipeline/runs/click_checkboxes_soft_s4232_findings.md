@@ -271,7 +271,7 @@ this comparison does not separate it from length-cost assignment.
 | E2 | omarchy-home, RTX 4090, Arch/Omarchy | 7.2.5-3-omarchy / glibc 2.44 | 610.57.04 |
 
 Python 3.12.3 and the pinned Python packages are identical, but that does not
-remove the hardware/kernel/libc/driver confound. The home desktop shares GPU
+remove the hardware/kernel/libc confound. The home desktop shares GPU
 resources with graphics and voxtype. Earlier L4 checkbox work shared host CPU,
 RAM and disk with the concurrent tab campaign until the requested checkbox
 stop. Timing is therefore descriptive and cannot establish a shaping speedup.

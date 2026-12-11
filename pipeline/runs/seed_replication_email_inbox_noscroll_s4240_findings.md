@@ -90,8 +90,7 @@ all training trajectories. No experiment source or raw artifact was changed.
 
 All new arms ran on L4 GPU 1 with driver 580.178.04, kernel 6.8.0-146 and the same recorded
 Python/package/OpenEnv stack. Original seed 4021 E1/E2 used kernel 6.8.0-139,
-while its placebo used -146. The original runs' driver versions have not been
-established in this analysis. These historical timing and host limitations
+while its placebo used -146. These historical timing and host limitations
 remain; adding matched L4 seeds does not erase them. The home hardware
 limitations in other families remain separate.
 

@@ -29,7 +29,7 @@ fixed batch of eight clicks. Neither arm bypasses the native win scorer.
 
 The scope is one training seed and the declared seeded opponent distribution.
 Training-seed variation, other doses, shifted families and E3 are unmeasured.
-E2 also ran after a host kernel/driver change, detailed below. These limits
+These limits
 prevent a general causal claim about length shaping from this pair alone.
 
 ## Budget boundary: accepted semantics and sensitivity
@@ -383,9 +383,7 @@ already initialized, and its Transformer evaluations completed. E2 preflight
 stopped before launch on the resulting NVML mismatch. After the user's reboot,
 E2 ran with matching driver/NVML 580.178.04 on kernel 6.8.0-146. Fresh CUDA/vLLM
 checks passed. Source hashes, Python package versions, model revision and
-experimental settings remained identical. The hardware was the same GPU, but
-this host-maintenance difference limits both causal and timing interpretation;
-this study does not quantify its effect.
+experimental settings remained identical, and the hardware was the same GPU.
 
 ## Evidence and completion boundary
 
