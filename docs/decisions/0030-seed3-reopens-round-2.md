@@ -68,3 +68,19 @@ running then and all later cells run on 580.196.07. This is a qualification of
 the seed-3 results, not a check. Script, backup and diff:
 `/workspace/master-thesis-seed3-20261208/make_driver.py`, `pre-driver/`,
 `driver.diff`.
+
+## Addendum 2026-12-11: placebo cells are not paused or resumed
+
+Set by the project coordinator; the user has not confirmed it yet. Placebo cells
+are never paused or resumed. A resume restarts the placebo shuffle from its seed,
+so the assignment sequence differs from an uninterrupted run and the frozen
+technical check, which replays that sequence, rejects the cell. The check is not
+changed. A placebo cell interrupted by a pause, crash or reboot counts as
+technically failed under rule 3 of the preregistration and is rerun from step 0
+with the same seed and a new run ID, after the user's OK.
+
+For seed-3 placebo cells this narrows
+[decision 0031](0031-pause-and-continue-runs.md), which lets any paused or
+crashed cell continue from its checkpoint. All other cells keep that rule.
+Practical cost: while a placebo cell trains, its card cannot be freed at short
+notice without losing that cell's progress.

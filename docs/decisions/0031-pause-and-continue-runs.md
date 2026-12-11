@@ -45,3 +45,6 @@ only the pause and rolling-checkpoint code; worker and launcher changes are
 limited to continuing an existing cell, treating exit 75 as paused, and
 accepting paused attempts in the technical review. Every other check stays.
 Details and commands: LAB_NOTES, "Seed 3 with pause and continue".
+
+Seed-3 placebo cells are an exception since 2026-12-11: see the last addendum of
+[decision 0030](0030-seed3-reopens-round-2.md).

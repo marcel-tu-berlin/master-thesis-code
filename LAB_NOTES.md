@@ -91,6 +91,9 @@ nine snapshots (logs `preflight-pause-*.log`).
 
 What the workers and launchers now do:
 
+- **Never pause or resume the training of a placebo cell**
+  (`e2placebo-l010-*`). The PAUSE file and the launcher do not prevent it; see
+  the placebo rule below. Check `status.json` / `status-gpu0.json` first.
 - Pause a cell: `touch <pipeline>/runs/<run>/PAUSE`, where `<pipeline>` is
   `/workspace/master-thesis-seeds-20261025/<family>/pipeline` for a GPU 1
   family and `/workspace/master-thesis-seed3-20261208/gpu0/<family>/pipeline`
@@ -103,11 +106,21 @@ What the workers and launchers now do:
   worker continues an existing run directory (`--resume`, or evaluation only
   once `checkpoint-final` exists).
 - After an unannounced reboot: the same restart. At most the steps since the
-  last rolling checkpoint (5) are lost.
+  last rolling checkpoint (5) are lost. Exception: if a placebo cell was
+  training, do not run the restart command, because the launcher would resume it.
 - The technical review accepts paused or killed attempts beside the planned
   complete ones (one train plus three evaluations, or one E0 evaluation).
 - A seed-3 cell continues on the card of its worker. Moving it to the other
   card would need the other tree's snapshot and ports and is not wired.
+
+Placebo rule (2026-12-11, decision 0030 addendum): on a resume from a
+checkpoint the placebo shuffle starts again from its seed, while the frozen
+technical check replays it without a break from step 1. From reading the code
+(not tested), that check fails at the next recorded step and stops the worker.
+The check stays as it is. An interrupted placebo cell counts as technically
+failed under rule 3 of the preregistration and is rerun from step 0 with the
+same seed and a new run ID, only after the user's OK. The frozen queue has no
+such run ID yet, so the rerun needs a documented queue change.
 
 Since the 2026-12-10 reboot seed 3 runs on driver 580.196.07 with the system
 libraries; the driver and kernel versions are recorded, not asserted (decision
