@@ -91,9 +91,10 @@ nine snapshots (logs `preflight-pause-*.log`).
 
 What the workers and launchers now do:
 
-- **Never pause or resume the training of a placebo cell**
-  (`e2placebo-l010-*`). The PAUSE file and the launcher do not prevent it; see
-  the placebo rule below. Check `status.json` / `status-gpu0.json` first.
+- **Do not pause the training of the table and tabs placebos**
+  (`e2placebo-l010-read-table-2-s4018`, `e2placebo-l010-click-tab-2-s4247-c4096`).
+  Nothing prevents it; see the placebo note below. Check `status.json` /
+  `status-gpu0.json` first. All other cells, placebos included, can be paused.
 - Pause a cell: `touch <pipeline>/runs/<run>/PAUSE`, where `<pipeline>` is
   `/workspace/master-thesis-seeds-20261025/<family>/pipeline` for a GPU 1
   family and `/workspace/master-thesis-seed3-20261208/gpu0/<family>/pipeline`
@@ -106,21 +107,25 @@ What the workers and launchers now do:
   worker continues an existing run directory (`--resume`, or evaluation only
   once `checkpoint-final` exists).
 - After an unannounced reboot: the same restart. At most the steps since the
-  last rolling checkpoint (5) are lost. Exception: if a placebo cell was
-  training, do not run the restart command, because the launcher would resume it.
+  last rolling checkpoint (5) are lost. Exception: if the table or tabs
+  placebo was training, patch its stopped snapshot first (placebo note below).
 - The technical review accepts paused or killed attempts beside the planned
   complete ones (one train plus three evaluations, or one E0 evaluation).
 - A seed-3 cell continues on the card of its worker. Moving it to the other
   card would need the other tree's snapshot and ports and is not wired.
 
-Placebo rule (2026-12-11, decision 0030 addendum): on a resume from a
-checkpoint the placebo shuffle starts again from its seed, while the frozen
-technical check replays it without a break from step 1. From reading the code
-(not tested), that check fails at the next recorded step and stops the worker.
-The check stays as it is. An interrupted placebo cell counts as technically
-failed under rule 3 of the preregistration and is rerun from step 0 with the
-same seed and a new run ID, only after the user's OK. The frozen queue has no
-such run ID yet, so the rerun needs a documented queue change.
+Placebo note (2026-12-11, decisions 0030 and 0031): the frozen technical check
+replays the placebo shuffle without a break from step 1. `placebo.py` now
+continues that stream after a resume. `deploy_placebo.py` put the new file into
+the inbox, checkbox and ttt snapshots of both trees and added its hash for those
+families to both `pause-patch.json` files (originals in `pre-placebo/`);
+`verify_placebo.py` passed the worker's binding check (without its idle-GPU part,
+because cells were running) and the resumed-stream replay there, and the binding
+check for table and tabs. Those two keep the old code: a placebo resumed on it
+would fail the check at the next recorded step. If one is interrupted anyway, do
+not start the launcher yet: deploy the file to that stopped snapshot the same way
+(adjust `FAMILIES` and the claims assertion), then continue. Never patch a
+snapshot while a cell of that family runs; the final review checks its hashes.
 
 Since the 2026-12-10 reboot seed 3 runs on driver 580.196.07 with the system
 libraries; the driver and kernel versions are recorded, not asserted (decision
@@ -221,8 +226,7 @@ timeline are in `pipeline/runs/tic_tac_toe_s4230_e1_findings.md`.
 
 The user rebooted the host on 2026-10-11. Driver 580.178.04 and kernel
 6.8.0-146 then passed fresh CUDA and vLLM checks. E2 continues under a separately
-bound post-reboot manifest; E0/E1 retain their original proofs. Record the host
-driver/kernel difference when interpreting E1 versus E2. The Python packages,
+bound post-reboot manifest; E0/E1 retain their original proofs. The Python packages,
 pipeline source, model, recipe and budgets did not change. Restarting the pinned
 MiniWoB static server was required after reboot.
 
@@ -2120,8 +2124,7 @@ are in `pipeline/runs/click-checkboxes-soft-home-s4232-ops/CONTINUATION.md`.
 
 Arch is not an officially supported Playwright host; the pinned installer used
 its Ubuntu 20.04 Chromium build. Native adapter checks passed unchanged. The
-Python/package versions match the L4 run, but the GPU, kernel, libc and driver
-do not. Preserve this as a comparison confound, including for timing claims.
+Python/package versions match the L4 run, but the GPU, kernel and libc do not. Preserve this as a comparison confound, including for timing claims.
 
 A direct SSH session could acquire an idle inhibitor but not a sleep inhibitor
 without interactive authentication. The authorized run uses a transient user

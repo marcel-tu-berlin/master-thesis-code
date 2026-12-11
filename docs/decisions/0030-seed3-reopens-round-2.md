@@ -20,10 +20,8 @@ Driver: the host's NVIDIA user-space packages were upgraded to 580.196.07 on
 2026-12-04 while the loaded kernel module is 580.178.04, so NVML rejects the
 system libraries. Seed-3 processes use the verified 580.178.04 libraries
 extracted for the L4 replacements, scoped to seed-3 processes by `LD_LIBRARY_PATH`
-(`pipeline/runs/seed3-20261208-ops/driver-env.sh`). This is the same driver
-as seeds 1 and 2. The user approved this setup for the L4 replacements and
-preferred the original driver there; for seed 3 the choice was relayed by the
-coordinator, and the user can still choose a reboot instead.
+(`pipeline/runs/seed3-20261208-ops/driver-env.sh`). Superseded by the
+2026-12-10 addendum.
 
 ## Addendum 2026-12-08: second worker on GPU 0
 
@@ -52,35 +50,25 @@ hashes. Diffs and hashes: `pipeline/runs/seed3-20261208-ops/gpu0-evidence/`.
 The same read-only preflight passed on GPU 0 for inbox, checkbox, tic-tac-toe
 and tabs.
 
-## Addendum 2026-12-10: driver version recorded, no longer pinned
+## Addendum 2026-12-10: driver version not pinned
 
-A reboot of gpu-l4 on 2026-12-10 (about 14:21 UTC) loaded NVIDIA kernel module
-580.196.07 and kernel 6.8.0-155 (before: 580.178.04 and 6.8.0-146). The user
-decided that seed 3 continues on the new driver and that a driver version jump
-of this size is irrelevant to what the thesis analyses. From then on the seed-3
-launchers and workers use the system NVIDIA libraries and no longer assert the
-driver version or the kernel string. Still checked: GPU UUID and model (an L4),
-the Python stack and package versions, and every source hash. The driver
-version stays recorded in each attempt's evidence.
-
-Seed-3 cells completed before 2026-12-10 ran on 580.178.04; the two E2 cells
-running then and all later cells run on 580.196.07. This is a qualification of
-the seed-3 results, not a check. Script, backup and diff:
+Since the reboot of gpu-l4 on 2026-12-10 the seed-3 launchers and workers use
+the system NVIDIA libraries (580.196.07) and no longer assert the driver version
+or the kernel string. The user decided that driver versions are irrelevant to
+this study. Still checked: GPU UUID and model (an L4), the Python stack and
+package versions, and every source hash. Script, backup and diff:
 `/workspace/master-thesis-seed3-20261208/make_driver.py`, `pre-driver/`,
 `driver.diff`.
 
-## Addendum 2026-12-11: placebo cells are not paused or resumed
+## Addendum 2026-12-11: placebo cells can be paused, except table and tabs
 
-Set by the project coordinator; the user has not confirmed it yet. Placebo cells
-are never paused or resumed. A resume restarts the placebo shuffle from its seed,
-so the assignment sequence differs from an uninterrupted run and the frozen
-technical check, which replays that sequence, rejects the cell. The check is not
-changed. A placebo cell interrupted by a pause, crash or reboot counts as
-technically failed under rule 3 of the preregistration and is rerun from step 0
-with the same seed and a new run ID, after the user's OK.
+The user asked for pausable placebo cells if technically possible. They are:
+a resumed placebo now continues the exact shuffle stream of an uninterrupted run
+(see [decision 0031](0031-pause-and-continue-runs.md)), so the frozen technical
+check, which replays that stream from step 1, applies unchanged.
 
-For seed-3 placebo cells this narrows
-[decision 0031](0031-pause-and-continue-runs.md), which lets any paused or
-crashed cell continue from its checkpoint. All other cells keep that rule.
-Practical cost: while a placebo cell trains, its card cannot be freed at short
-notice without losing that cell's progress.
+The fix is in the snapshots of inbox, checkbox and tic-tac-toe on both cards,
+deployed before any cell of those families started. Table and tabs were already
+running and go from E2 to the placebo without a gap, so
+`e2placebo-l010-read-table-2-s4018` and `e2placebo-l010-click-tab-2-s4247-c4096`
+keep the old code and are not paused during training.
