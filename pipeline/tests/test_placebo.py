@@ -7,6 +7,9 @@ component while the task reward can never be shuffled. These invariants do not
 claim matched total-reward variance or gradient noise.
 """
 
+import random
+from types import SimpleNamespace
+
 import pytest
 
 from training.rewards.placebo import WithinGroupShuffle
@@ -59,6 +62,28 @@ def test_components_sharing_a_seed_shuffle_jointly():
     for _ in range(3):
         out_a, out_b = a(["p"] * 8, ["c"] * 8), b(["p"] * 8, ["c"] * 8)
         assert out_b == [10.0 * v for v in out_a]
+
+
+@pytest.mark.parametrize("resumed_at", [0, 5, 100, 290])
+def test_resumed_run_continues_the_uninterrupted_stream(resumed_at):
+    """Replayed as the frozen seed-3 check does it: 4 groups of 8 per step,
+    from step 1, whatever step the process started at."""
+    rng = random.Random(4018)
+    expected = []
+    for _ in range(resumed_at + 3):
+        step = []
+        for group in range(4):
+            permutation = list(range(8))
+            rng.shuffle(permutation)
+            step += [float(group * 8 + i) for i in permutation]
+        expected.append(step)
+
+    placebo = WithinGroupShuffle(_Ramp(), num_generations=8, seed=4018)
+    for step in range(resumed_at, resumed_at + 3):
+        out = placebo(
+            ["p"] * 32, ["c"] * 32, trainer_state=SimpleNamespace(global_step=step)
+        )
+        assert out == expected[step]
 
 
 def test_batch_must_divide_into_groups():

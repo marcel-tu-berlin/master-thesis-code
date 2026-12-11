@@ -40,16 +40,29 @@ class WithinGroupShuffle:
     called on the same batches, so an E4 placebo permutes both costs with one
     permutation: a rollout's (length, budget) cost pair moves together and the
     combined cost keeps its joint structure. test_placebo pins this.
+
+    A resumed run continues the same shuffle stream: the first call skips the
+    shuffles of the optimizer steps already taken. A shuffle's RNG use depends
+    only on the list length, so this equals the uninterrupted stream exactly.
+    It relies on one reward call per optimizer step (`num_iterations: 1`).
     """
 
     def __init__(self, inner, num_generations: int, seed: int) -> None:
         self.inner = inner
         self.num_generations = int(num_generations)
         self._rng = random.Random(int(seed))
+        self._synced = False
 
     def __call__(self, prompts, completions, **kwargs) -> list[float]:
         raw = list(self.inner(prompts, completions, **kwargs))
-        for idx in _group_indices(len(raw), self.num_generations):
+        groups = list(_group_indices(len(raw), self.num_generations))
+        if not self._synced:
+            # Non-zero only on the first reward call after --resume.
+            steps_done = getattr(kwargs.get("trainer_state"), "global_step", 0)
+            for _ in range(steps_done * len(groups)):
+                self._rng.shuffle([None] * self.num_generations)
+            self._synced = True
+        for idx in groups:
             vals = [raw[i] for i in idx]
             self._rng.shuffle(vals)
             for i, v in zip(idx, vals, strict=True):

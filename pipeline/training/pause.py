@@ -20,8 +20,9 @@ MASTER_PORT.
 
 The file only stops a run at a clean boundary. Nothing it does changes the
 reward, the advantage, the data, the budgets or any measurement. A continued
-run is not bit-identical to an uninterrupted one (vLLM sampling and the
-placebo shuffle start from fresh random state), which runs never were anyway.
+run is not bit-identical to an uninterrupted one (vLLM sampling starts from
+fresh random state), which runs never were anyway. The placebo shuffle does
+continue its exact stream (training/rewards/placebo.py).
 """
 
 import json

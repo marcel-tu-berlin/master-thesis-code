@@ -25,8 +25,8 @@ What it means for the study:
   checkpoint once the cause is fixed. The preregistration's analysis rules are
   unchanged.
 - A continued run is not bit-identical to an uninterrupted one: vLLM sampling
-  and the placebo shuffle restart from fresh random state. Prompt order,
-  optimizer, scheduler and step count continue unchanged (checked on CPU with
+  restarts from fresh random state. Prompt order, optimizer, scheduler, step
+  count and (since 2026-12-11) the placebo shuffle continue unchanged (checked on CPU with
   TRL 1.6 / transformers 5.12). Runs were never bit-reproducible, so the thesis
   claims nothing that depends on it.
 - Same hardware class still applies: continue only on the L4s.
@@ -46,5 +46,15 @@ limited to continuing an existing cell, treating exit 75 as paused, and
 accepting paused attempts in the technical review. Every other check stays.
 Details and commands: LAB_NOTES, "Seed 3 with pause and continue".
 
-Seed-3 placebo cells are an exception since 2026-12-11: see the last addendum of
+## Addendum 2026-12-11: placebo runs continue their shuffle
+
+Before this change a resumed placebo restarted its shuffle from the seed. Now the
+first reward call after a resume skips the shuffles of the steps already taken
+(`global_step` from the trainer state times the groups per step). A shuffle's
+RNG use depends only on the list length, so the stream equals the uninterrupted
+one exactly, without a saved RNG state, and an uninterrupted run is unchanged.
+It relies on one reward call per optimizer step (`num_iterations: 1`, which the
+group observation already requires). `test_placebo.py` compares it with the
+replay the frozen seed-3 check uses, for resumes at steps 0, 5, 100 and 290. No
+placebo has been paused and resumed on a GPU yet. Seed-3 scope: last addendum of
 [decision 0030](0030-seed3-reopens-round-2.md).
