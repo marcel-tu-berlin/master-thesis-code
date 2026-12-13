@@ -19,7 +19,9 @@ then open the printed address. Answers are saved on every click.
 from __future__ import annotations
 
 import argparse
+import ast
 import csv
+import difflib
 import html
 import json
 import os
@@ -75,8 +77,115 @@ def parse_traces(text: str) -> list[dict[str, Any]]:
                 cur["text"] += ("\n" if cur["text"] else "") + line
         for b in blocks:
             b["text"] = b["text"].rstrip()
+        annotate_effects(blocks)
         traces.append({"id": tid, "blocks": blocks})
     return traces
+
+
+_PAGE_MARKS = ("Page now:", "Page:")
+
+
+def _page_of(text: str) -> str | None:
+    """The page HTML a block shows, or None if it shows none or an identical one."""
+    for mark in _PAGE_MARKS:
+        k = text.find(mark)
+        if k >= 0:
+            page = text[k + len(mark) :].strip()
+            return None if page.startswith("[identical") else page
+    return None
+
+
+def _field_value(page: str, bid: str) -> str | None:
+    m = re.search(rf'bid="{re.escape(bid)}"[^>]*?value="([^"]*)"', page)
+    return None if m is None else html.unescape(m.group(1))
+
+
+def _short(s: str, n: int = 80) -> str:
+    return s if len(s) <= n else s[: n - 3] + "..."
+
+
+def annotate_effects(blocks: list[dict[str, str]]) -> None:
+    """Add a plain-language "effect" line to each result block.
+
+    Derived only from the trace text itself (the call, the error text and the
+    page before and after), so it adds no information the trace does not
+    already hold. It does not show the episode outcome.
+    """
+    last_page = ""
+    call: dict[str, Any] = {}
+    for b in blocks:
+        if b["kind"] == "observation":
+            last_page = _page_of(b["text"]) or last_page
+        elif b["kind"] == "call":
+            m = re.match(
+                r"^\[call \d+\.\d+\] (\w+)\((.*)\)\s*$", b["text"].split("\n")[0]
+            )
+            call = {}
+            if m:
+                call = {"name": m.group(1)}
+                try:
+                    args = ast.literal_eval(m.group(2) or "{}")
+                    if isinstance(args, dict):
+                        call["args"] = args
+                except (ValueError, SyntaxError):
+                    pass
+        elif b["kind"] == "result":
+            new_page = _page_of(b["text"])
+            name = call.get("name", "?")
+            args = call.get("args", {})
+            bid = str(args.get("bid", ""))
+            parts = []
+            if "Action error" in b["text"]:
+                parts.append(
+                    "Aktion FEHLGESCHLAGEN (die Umgebung meldet einen Fehler)."
+                )
+            else:
+                parts.append("Aktion ohne Fehler ausgefuehrt.")
+            changed = new_page is not None and new_page != last_page
+            page = new_page if new_page is not None else last_page
+            if changed:
+                old_l = last_page.splitlines()
+                new_l = new_page.splitlines() if new_page else []
+                diff = [
+                    d
+                    for d in difflib.unified_diff(old_l, new_l, lineterm="", n=0)
+                    if d[:1] in "+-" and not d.startswith(("+++", "---"))
+                ]
+                parts.append(f"Seite GEAENDERT ({len(diff)} Zeilen anders).")
+            else:
+                parts.append("Seite UNVERAENDERT.")
+            if name == "fill" and bid and "Action error" not in b["text"]:
+                val = _field_value(page, bid)
+                typed = str(args.get("text", ""))
+                before = _field_value(last_page, bid)
+                if val is not None:
+                    parts.append(f'Feld {bid} enthaelt jetzt: "{_short(val)}".')
+                    if val == typed and before == typed:
+                        parts.append(
+                            "Das Feld hatte diesen Text schon vorher, deshalb "
+                            "aendert sich die Seite nicht."
+                        )
+            elif name == "click" and not changed and "Action error" not in b["text"]:
+                parts.append("Der Klick hatte keinen sichtbaren Effekt auf der Seite.")
+            b["effect"] = " ".join(parts)
+            if new_page is not None:
+                last_page = new_page
+        elif b["kind"] == "ending" and "environment ended" in b["text"]:
+            results = [r for r in blocks if r["kind"] == "result"]
+            if results:
+                results[-1]["effect"] = (
+                    results[-1]["effect"].replace(
+                        " Der Klick hatte keinen sichtbaren Effekt auf der Seite.", ""
+                    )
+                    + " Danach hat die Umgebung die Episode beendet (siehe unten)."
+                )
+            b["effect"] = (
+                "Die Umgebung hat die Episode nach der letzten Aktion beendet. "
+                "In MiniWoB passiert das, sobald die Aufgabe abgeschickt bzw. "
+                "abgeschlossen wurde, egal ob richtig oder falsch. Darum zeigt "
+                "die Seite danach oft keine Aenderung mehr. Ob die Episode "
+                "geloest wurde, bleibt verborgen (auch das LLM sah es nicht)."
+            )
 
 
 def read_answers(path: Path) -> dict[str, dict[str, str]]:
@@ -197,6 +306,7 @@ body{font:14px/1.45 -apple-system,system-ui,sans-serif;margin:0;display:flex;hei
 .call{background:#e3f2fd;font-family:monospace}
 .result{background:#fafafa;font-family:monospace;font-size:12px}
 .result.err{background:#ffebee}.note,.ending{background:#eee;font-weight:bold}
+.eff{font-family:-apple-system,system-ui,sans-serif;font-size:12px;font-weight:normal;background:#fff3c4;border-left:3px solid #c90;padding:3px 6px;margin-top:4px;white-space:normal}
 details summary{cursor:pointer;color:#555}
 .q{margin:10px 0}.q b{display:block}
 .q button{width:60px;padding:6px;margin-right:6px;border:1px solid #888;background:#fff;cursor:pointer}
@@ -233,7 +343,7 @@ function block(b){let t=esc(b.text);
  if(b.kind=='result'||b.kind=='observation'){const k=t.indexOf(b.kind=='result'?'Page now:':'Page:');
   if(k>=0&&!t.includes('[identical')){t=t.slice(0,k)+'<details><summary>page HTML</summary>'+t.slice(k)+'</details>'}}
  const err=b.kind=='result'&&b.text.includes('Action error')?' err':'';
- return `<div class="b ${b.kind}${err}">${b.kind=='reasoning'?'<i>reasoning</i>\\n':''}${b.kind=='content'?'<i>content</i>\\n':''}${t}</div>`}
+ return `<div class="b ${b.kind}${err}">${b.kind=='reasoning'?'<i>reasoning</i>\\n':''}${b.kind=='content'?'<i>content</i>\\n':''}${t}</div>${b.effect?'<div class="eff">'+esc(b.effect)+'</div>':''}`}
 function show(){const t=T[i];document.getElementById('title').textContent=t.id;
  document.getElementById('main').innerHTML=t.blocks.map(block).join('');document.getElementById('main').scrollTop=0;
  const a=A[t.id]||{};document.querySelectorAll('.q button').forEach(b=>b.classList.toggle('on',a[b.dataset.k]==b.dataset.v));

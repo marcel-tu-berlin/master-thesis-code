@@ -35,3 +35,24 @@ def test_compare_counts_agreement() -> None:
     assert agree[("fable", "premature")] == 1
     assert agree[("fable", "unstable")] == 0
     assert res["rows"][0]["fable"]["premature"] == "y"
+
+
+def test_effect_lines_explain_unchanged_page() -> None:
+    page = '<input bid="5" value="hi"/>\n<span bid="6"></span>'
+    text = (
+        f"## TRACE H01\nINITIAL OBSERVATION\nTask: x\n\nPage:\n{page}\n"
+        "--- turn 0 ---\n[call 0.0] fill({'bid': '5', 'text': 'hi'})\n"
+        "[result 0.0] Page now: [identical to the previous page shown]\n"
+        "[call 0.1] click({'bid': '9'})\n"
+        "[result 0.1] Action error: ValueError: Could not find element\n"
+        "Page now: [identical to the previous page shown]\n"
+        "[call 0.2] click({'bid': '6'})\n"
+        "[result 0.2] Page now: [identical to the previous page shown]\n"
+        "ENDING: The environment ended the episode after the last action.\n"
+    )
+    (t,) = parse_traces(text)
+    eff = [b["effect"] for b in t["blocks"] if "effect" in b]
+    assert "UNVERAENDERT" in eff[0] and "schon vorher" in eff[0]
+    assert "FEHLGESCHLAGEN" in eff[1]
+    assert "Episode beendet" in eff[2] and "keinen sichtbaren" not in eff[2]
+    assert "verborgen" in eff[3]
