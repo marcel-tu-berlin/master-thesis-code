@@ -2,7 +2,7 @@
 
 What is executing on gpu-l4.
 
-Updated: gpu-l4: 2026-12-12T20:16:37+00:00 (box time)
+Updated: gpu-l4: 2026-12-13T04:16:55+00:00 (box time)
 
 Seed 3 (decision 0030), two workers in `/workspace/master-thesis-seed3-20261208/`:
 GPU 1 `launch.py` on the frozen snapshots in `/workspace/master-thesis-seeds-20261025/`,
@@ -16,11 +16,10 @@ Workers: GPU 1: running. GPU 0: running.
 
 | Run | Phase | PID | GPU | Rough duration |
 |---|---|---|---|---|
-| e2placebo-l010-read-table-2-s4018 | eval | 2579206 | 1 | about 1-3 days with evaluations |
-| e0-email-inbox-noscroll-s4241-c4096 | queued, family not yet claimed | - | 0 or 1 | about 3-6 h |
-| e1-email-inbox-noscroll-s4241-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
-| e2-email-inbox-noscroll-s4241-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
-| e2placebo-l010-email-inbox-noscroll-s4241-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
+| e0-email-inbox-noscroll-s4241-c4096 | eval | 1386103 | 1 | about 3-6 h |
+| e1-email-inbox-noscroll-s4241-c4096 | queued | - | 1 | about 1-3 days with evaluations |
+| e2-email-inbox-noscroll-s4241-c4096 | queued | - | 1 | about 1-3 days with evaluations |
+| e2placebo-l010-email-inbox-noscroll-s4241-c4096 | queued | - | 1 | about 1-3 days with evaluations |
 | e0-click-checkboxes-soft-s4243-c4096 | queued, family not yet claimed | - | 0 or 1 | about 3-6 h |
 | e1-click-checkboxes-soft-s4243-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
 | e2-click-checkboxes-soft-s4243-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
