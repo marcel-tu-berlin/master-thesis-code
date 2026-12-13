@@ -131,9 +131,18 @@ Inbox audit (2026-12-13, decision 0030 addendum): `audit-fix/deploy_audit.py`
 installed the container-click addition in the GPU 1 inbox snapshot and lets
 `gpu1/worker.py` merge `gpu1/audit-patch.json` into the manifest's bound files;
 `audit-fix/review_only.py <queue index>` reruns only the technical review of an
-E0 cell. A failed integrity check still stops the worker and its queue. Besides
-the hourly Mac heartbeat, a cloud check of the project reads RUNNING.md every 3
-hours and tells the user when a worker stopped.
+E0 cell. A failed integrity check still stops the worker and its queue.
+
+Monitoring (2026-12-13): the GPU 1 stop of 2026-12-13 06:17 UTC sat for 16 h
+because alerts only went to `ALERTS.md` and a macOS notification. Since then the
+hourly Mac heartbeat (`monitor.py`) also writes every active problem alert as an
+`ALERT: <UTC time> <cause>` line at the top of RUNNING.md and commits and pushes
+RUNNING.md as soon as an alert is raised or cleared (family-complete notices are
+not problems and stay out). It pushes at least every 6 h even when nothing
+changed, so a stale `Updated:` stamp on GitHub means the Mac check itself is not
+running (Mac asleep or off, or VPN down: after 3 failed SSH checks it pushes an
+`ALERT:` line for that too). A cloud check reads RUNNING.md on GitHub every hour
+and tells the user.
 
 Since the 2026-12-10 reboot seed 3 runs on driver 580.196.07 with the system
 libraries; the driver and kernel versions are recorded, not asserted (decision
