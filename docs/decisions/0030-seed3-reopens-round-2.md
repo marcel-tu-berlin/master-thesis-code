@@ -72,3 +72,22 @@ deployed before any cell of those families started. Table and tabs were already
 running and go from E2 to the placebo without a gap, so
 `e2placebo-l010-read-table-2-s4018` and `e2placebo-l010-click-tab-2-s4247-c4096`
 keep the old code and are not paused during training.
+
+## Addendum 2026-12-13: inbox audit resolves clicks on the icon container
+
+The technical review of `e0-email-inbox-noscroll-s4241-c4096` stopped GPU 1 at
+the offline inbox audit (`replication_ops/native_audit.py`). In one of 200
+episodes the model clicked the element that holds a row's star and trash icons;
+the environment ended the episode on that click and the second call of the
+turn was never dispatched. The audit only recognized clicks on the icons
+themselves. The user asked to remove the blocker ("dumme regeln muessen wir
+nicht befolgen", 2026-12-13). In the seed-3 inbox snapshot (GPU 1 tree) such a
+click, when it is the last dispatched action and the environment ended the
+episode, now takes its decision from the environment's own result; every other
+audit rule is unchanged. A test from the episode-162 pattern fails on the old
+audit and passes on the new one, and rejects the same click without
+termination or on an element without the icons. Only the review of the existing
+evaluation was rerun, no new evaluation; it passed with one episode resolved by
+the environment. Other families use their own audits and are unchanged.
+Files: `/workspace/master-thesis-seed3-20261208/audit-fix/` (old copies in
+`orig/`), hash override `gpu1/audit-patch.json`, one line in `gpu1/worker.py`.

@@ -127,6 +127,14 @@ not start the launcher yet: deploy the file to that stopped snapshot the same wa
 (adjust `FAMILIES` and the claims assertion), then continue. Never patch a
 snapshot while a cell of that family runs; the final review checks its hashes.
 
+Inbox audit (2026-12-13, decision 0030 addendum): `audit-fix/deploy_audit.py`
+installed the container-click addition in the GPU 1 inbox snapshot and lets
+`gpu1/worker.py` merge `gpu1/audit-patch.json` into the manifest's bound files;
+`audit-fix/review_only.py <queue index>` reruns only the technical review of an
+E0 cell. A failed integrity check still stops the worker and its queue. Besides
+the hourly Mac heartbeat, a cloud check of the project reads RUNNING.md every 3
+hours and tells the user when a worker stopped.
+
 Since the 2026-12-10 reboot seed 3 runs on driver 580.196.07 with the system
 libraries; the driver and kernel versions are recorded, not asserted (decision
 0030 addendum, `make_driver.py`). After any reboot, restart the MiniWoB server
