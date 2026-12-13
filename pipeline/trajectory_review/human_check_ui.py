@@ -8,6 +8,11 @@ answers are locked, so every human label stays a blind one. The comparison is
 shown in the browser and saved as ``human_check_comparison.csv`` and
 ``human_check_comparison.md`` next to the answers.
 
+Per trace, once all three questions are answered, "Ergebnis zeigen" reveals
+only whether the episode was solved. From then on the three answers of that
+trace are fixed (``human_check_revealed.json``), so every bucket label is still
+given blind to the outcome, like the LLM's.
+
 Run from ``pipeline/``::
 
     python -m trajectory_review.human_check_ui \
@@ -23,6 +28,7 @@ import ast
 import csv
 import difflib
 import html
+import itertools
 import json
 import os
 import re
@@ -43,6 +49,7 @@ KEY_NAMES = {
 KEY_FILE = "human_check_key_DO_NOT_OPEN_FIRST.json"
 COMPARE_CSV = "human_check_comparison.csv"
 COMPARE_MD = "human_check_comparison.md"
+REVEALED = "human_check_revealed.json"
 _LOCK = threading.Lock()
 
 
@@ -78,7 +85,7 @@ def parse_traces(text: str) -> list[dict[str, Any]]:
         for b in blocks:
             b["text"] = b["text"].rstrip()
         annotate_effects(blocks)
-        traces.append({"id": tid, "blocks": blocks})
+        traces.append({"id": tid, "blocks": blocks, "summary": summarize(blocks)})
     return traces
 
 
@@ -102,6 +109,38 @@ def _field_value(page: str, bid: str) -> str | None:
 
 def _short(s: str, n: int = 80) -> str:
     return s if len(s) <= n else s[: n - 3] + "..."
+
+
+def summarize(blocks: list[dict[str, str]]) -> str:
+    """One line of counts taken from the trace text only (no outcome)."""
+    calls = [
+        b["text"].split("\n")[0].split("] ", 1)[-1]
+        for b in blocks
+        if b["kind"] == "call"
+    ]
+    results = [b for b in blocks if b["kind"] == "result"]
+    failed = sum("Action error" in b["text"] for b in results)
+    unchanged = sum(
+        "Action error" not in b["text"] and "UNVERAENDERT" in b.get("effect", "")
+        for b in results
+    )
+    repeats = sum(a == b for a, b in itertools.pairwise(calls))
+    turns = sum(b["kind"] == "turn" for b in blocks)
+    ending = next((b["text"] for b in blocks if b["kind"] == "ending"), "")
+    end = (
+        "Umgebung beendet"
+        if "environment ended" in ending
+        else "Token-Budget erreicht"
+        if "token budget" in ending
+        else "ohne Tool-Call beendet"
+        if "without a tool call" in ending
+        else "?"
+    )
+    return (
+        f"{turns} Turns, {len(calls)} Aktionen, davon {failed} fehlgeschlagen, "
+        f"{unchanged} ohne Fehler aber ohne Seitenaenderung, {repeats} direkt "
+        f"wiederholt. Ende: {end}."
+    )
 
 
 def annotate_effects(blocks: list[dict[str, str]]) -> None:
@@ -312,6 +351,7 @@ details summary{cursor:pointer;color:#555}
 .q button{width:60px;padding:6px;margin-right:6px;border:1px solid #888;background:#fff;cursor:pointer}
 .q button.on{background:#335;color:#fff}
 textarea{width:100%;height:60px}#status{color:#2a7;height:18px}
+#rev{margin-top:8px}#out{margin:6px 0}.sum{background:#eef3ff;padding:6px 8px;margin:6px 0;border-radius:4px}
 #cmp{margin-top:10px;padding:6px 10px;font-weight:bold}
 #llm{font-size:13px;background:#eef;padding:6px;margin-top:8px;display:none}
 table.c{border-collapse:collapse;margin:8px 0}table.c td,table.c th{border:1px solid #ccc;padding:3px 7px;text-align:left;vertical-align:top}
@@ -326,11 +366,12 @@ td.x{background:#ffcdd2}td.ok{background:#e8f5e9}table.c a{color:#226}
 <b>Note (optional)</b><textarea id="note"></textarea>
 <div><button id="prev">&larr; prev</button> <button id="next">next &rarr;</button> <span id="count"></span></div>
 <div id="status"></div>
+<button id="rev" title="erst alle 3 Fragen beantworten">Ergebnis zeigen (fixiert deine 3 Antworten)</button><div id="out"></div>
 <button id="cmp" disabled>Abgleich mit LLM</button><div id="llm"></div>
 <div style="font-size:12px;color:#666">Keys: 1/2/3 then y/n, j/k next/prev. Saved on every click.</div>
 <div id="rubric">__RUBRIC__</div></div>
 <script>
-let T=[],A={},i=0,pending=null,C=null;
+let T=[],A={},i=0,pending=null,C=null,R={};
 const BK=['premature','unstable','paralysis'];
 const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function done(id){const a=A[id]||{};return ['premature','unstable','paralysis'].every(k=>a[k])}
@@ -345,9 +386,14 @@ function block(b){let t=esc(b.text);
  const err=b.kind=='result'&&b.text.includes('Action error')?' err':'';
  return `<div class="b ${b.kind}${err}">${b.kind=='reasoning'?'<i>reasoning</i>\\n':''}${b.kind=='content'?'<i>content</i>\\n':''}${t}</div>${b.effect?'<div class="eff">'+esc(b.effect)+'</div>':''}`}
 function show(){const t=T[i];document.getElementById('title').textContent=t.id;
- document.getElementById('main').innerHTML=t.blocks.map(block).join('');document.getElementById('main').scrollTop=0;
+ document.getElementById('main').innerHTML='<div class="sum"><b>Uebersicht:</b> '+esc(t.summary)+'</div>'+t.blocks.map(block).join('');document.getElementById('main').scrollTop=0;
  const a=A[t.id]||{};document.querySelectorAll('.q button').forEach(b=>b.classList.toggle('on',a[b.dataset.k]==b.dataset.v));
- document.getElementById('note').value=a.note||'';nav();llmBox()}
+ document.getElementById('note').value=a.note||'';nav();llmBox();outBox()}
+function outBox(){const id=T[i].id,el=document.getElementById('out'),b=document.getElementById('rev');
+ if(id in R){b.style.display='none';el.innerHTML='<b>Ergebnis:</b> '+(R[id]?'<span style="color:#2a7">geloest</span>':'<span style="color:#c33">nicht geloest</span>')+' (deine 3 Antworten sind fuer diese Trace jetzt fest, die Notiz bleibt editierbar)'}
+ else{el.innerHTML='';b.style.display='';b.disabled=!done(id)}}
+document.getElementById('rev').onclick=async()=>{const r=await fetch('/reveal',{method:'POST',body:JSON.stringify({id:T[i].id})});
+ if(r.ok){R=await r.json();outBox()}else document.getElementById('status').textContent=await r.text()};
 function llmBox(){const el=document.getElementById('llm');if(!C){el.style.display='none';return}
  const r=C.rows.find(r=>r.id==T[i].id);el.style.display='block';
  el.innerHTML='<b>LLM labels</b> (you / Fable)<br>'+BK.map(b=>`${b}: ${r.human[b]} / ${r.fable[b]}`).join('<br>')+
@@ -368,7 +414,7 @@ document.getElementById('cmp').onclick=async()=>{if(!C){
  C=await r.json();nav()}showCmp()};
 async function save(){const t=T[i];const r=await fetch('/answer',{method:'POST',body:JSON.stringify(A[t.id])});
  document.getElementById('status').textContent=r.ok?'saved '+t.id:'SAVE FAILED';nav()}
-function set(k,v){if(C)return;const id=T[i].id;A[id]=A[id]||{id};A[id][k]=v;show();save()}
+function set(k,v){if(C)return;if(T[i].id in R&&k!='note')return;const id=T[i].id;A[id]=A[id]||{id};A[id][k]=v;show();save()}
 document.querySelectorAll('.q button').forEach(b=>b.onclick=()=>set(b.dataset.k,b.dataset.v));
 document.getElementById('note').onchange=e=>set('note',e.target.value);
 document.getElementById('prev').onclick=()=>{if(i>0){i--;show()}};
@@ -378,7 +424,7 @@ document.onkeydown=e=>{if(e.target.tagName=='TEXTAREA')return;
  const m={'1':'premature','2':'unstable','3':'paralysis'};
  if(m[e.key])pending=m[e.key];else if(pending&&(e.key=='y'||e.key=='n')){set(pending,e.key);pending=null}
  else if(e.key=='j'&&i<T.length-1){i++;show()}else if(e.key=='k'&&i>0){i--;show()}};
-fetch('/data').then(r=>r.json()).then(d=>{T=d.traces;A=d.answers;C=d.comparison;
+fetch('/data').then(r=>r.json()).then(d=>{T=d.traces;A=d.answers;C=d.comparison;R=d.revealed||{};
  const first=T.findIndex(t=>!done(t.id));i=first<0?0:first;show()});
 </script></body></html>"""
 
@@ -391,6 +437,11 @@ def make_handler(d: Path, rubric: Path | None) -> type[BaseHTTPRequestHandler]:
 
     def locked() -> bool:
         return (d / COMPARE_CSV).exists()
+
+    def revealed() -> dict[str, bool]:
+        """Outcomes already shown, by trace id. Their bucket answers are fixed."""
+        p = d / REVEALED
+        return json.loads(p.read_text()) if p.exists() else {}
 
     rubric_text = html.escape(rubric.read_text()) if rubric and rubric.exists() else ""
     page = PAGE.replace("__RUBRIC__", rubric_text).encode()
@@ -409,6 +460,7 @@ def make_handler(d: Path, rubric: Path | None) -> type[BaseHTTPRequestHandler]:
             elif self.path == "/data":
                 with _LOCK:
                     ans = read_answers(answers_path)
+                    rev = revealed()
                     # Only once the comparison exists (answers locked) may the
                     # key be read again for display.
                     cmp = (
@@ -417,7 +469,12 @@ def make_handler(d: Path, rubric: Path | None) -> type[BaseHTTPRequestHandler]:
                         else None
                     )
                 body = json.dumps(
-                    {"traces": traces, "answers": ans, "comparison": cmp}
+                    {
+                        "traces": traces,
+                        "answers": ans,
+                        "comparison": cmp,
+                        "revealed": rev,
+                    }
                 ).encode()
                 self._send(200, body, "application/json")
             else:
@@ -426,6 +483,9 @@ def make_handler(d: Path, rubric: Path | None) -> type[BaseHTTPRequestHandler]:
         def do_POST(self) -> None:
             if self.path == "/compare":
                 self._compare()
+                return
+            if self.path == "/reveal":
+                self._reveal()
                 return
             if self.path != "/answer":
                 self._send(404, b"not found", "text/plain")
@@ -447,9 +507,30 @@ def make_handler(d: Path, rubric: Path | None) -> type[BaseHTTPRequestHandler]:
             row["note"] = str(data.get("note") or "")
             with _LOCK:
                 ans = read_answers(answers_path)
+                if tid in revealed():
+                    # Outcome already shown: keep the blind bucket answers.
+                    row.update({k: ans[tid][k] for k in BUCKETS})
                 ans[tid] = row
                 write_answers(answers_path, ans, order)
             self._send(200, b"ok", "text/plain")
+
+        def _reveal(self) -> None:
+            data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            tid = data.get("id")
+            with _LOCK:
+                ans = read_answers(answers_path)
+                if tid not in order or any(
+                    ans.get(tid, {}).get(b) == "" for b in BUCKETS
+                ):
+                    self._send(409, b"answer all three questions first", "text/plain")
+                    return
+                rev = revealed()
+                rev[tid] = bool(json.loads(key_path.read_text())[tid]["solved"])
+                p = d / REVEALED
+                tmp = p.with_suffix(".tmp")
+                tmp.write_text(json.dumps(rev, indent=1))
+                os.replace(tmp, p)
+            self._send(200, json.dumps(rev).encode(), "application/json")
 
         def _compare(self) -> None:
             with _LOCK:

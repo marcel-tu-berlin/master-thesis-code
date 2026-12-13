@@ -1,5 +1,8 @@
 """The human-check UI: trace parsing, kappa and the human-vs-LLM comparison."""
 
+import json
+from pathlib import Path
+
 from trajectory_review.human_check_ui import cohen_kappa, compare, parse_traces
 
 
@@ -56,3 +59,49 @@ def test_effect_lines_explain_unchanged_page() -> None:
     assert "FEHLGESCHLAGEN" in eff[1]
     assert "Episode beendet" in eff[2] and "keinen sichtbaren" not in eff[2]
     assert "verborgen" in eff[3]
+
+
+def test_reveal_needs_answers_and_fixes_buckets(tmp_path: Path) -> None:
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    from trajectory_review.human_check_ui import make_handler
+
+    (tmp_path / "human_check_traces.md").write_text(
+        "## TRACE H01\nINITIAL OBSERVATION\nTask: x\n--- turn 0 ---\n"
+        "[call 0.0] click({'bid': '1'})\n[result 0.0] Page now: [identical]\n"
+    )
+    (tmp_path / "human_check_answers.csv").write_text(
+        "id,premature,unstable,paralysis,note\nH01,,,,\n"
+    )
+    (tmp_path / "human_check_key_DO_NOT_OPEN_FIRST.json").write_text(
+        json.dumps({"H01": {"solved": True}})
+    )
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(tmp_path, None))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def post(path: str, body: dict[str, str]) -> int:
+        req = urllib.request.Request(
+            url + path, json.dumps(body).encode(), method="POST"
+        )
+        try:
+            return urllib.request.urlopen(req).status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    try:
+        assert post("/reveal", {"id": "H01"}) == 409
+        ans = {"id": "H01", "premature": "n", "unstable": "y", "paralysis": "n"}
+        assert post("/answer", ans) == 200
+        assert post("/reveal", {"id": "H01"}) == 200
+        assert post("/answer", {**ans, "unstable": "n", "note": "x"}) == 200
+        row = (tmp_path / "human_check_answers.csv").read_text().splitlines()[1]
+        assert row == "H01,n,y,n,x"
+        assert json.loads((tmp_path / "human_check_revealed.json").read_text()) == {
+            "H01": True
+        }
+    finally:
+        srv.shutdown()
