@@ -2,7 +2,7 @@
 
 What is executing on gpu-l4.
 
-Updated: gpu-l4: 2026-12-13T14:17:28+00:00 (box time)
+Updated: gpu-l4: 2026-12-13T17:17:43+00:00 (box time)
 
 Seed 3 (decision 0030), two workers in `/workspace/master-thesis-seed3-20261208/`:
 GPU 1 `launch.py` on the frozen snapshots in `/workspace/master-thesis-seeds-20261025/`,
@@ -24,7 +24,6 @@ Workers: GPU 1: stopped; diagnosis required. GPU 0: running.
 | e1-click-checkboxes-soft-s4243-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
 | e2-click-checkboxes-soft-s4243-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
 | e2placebo-l010-click-checkboxes-soft-s4243-c4096 | queued, family not yet claimed | - | 0 or 1 | about 1-3 days with evaluations |
-| e0-tic-tac-toe-s4245-c4096 | eval | 1694960 | 0 | about 3-6 h |
-| e1-tic-tac-toe-s4245-c4096 | queued | - | 0 | about 1-3 days with evaluations |
+| e1-tic-tac-toe-s4245-c4096 | train | 1724767 | 0 | about 1-3 days with evaluations |
 | e2-tic-tac-toe-s4245-c4096 | queued | - | 0 | about 1-3 days with evaluations |
 | e2placebo-l010-tic-tac-toe-s4245-c4096 | queued | - | 0 | about 1-3 days with evaluations |
