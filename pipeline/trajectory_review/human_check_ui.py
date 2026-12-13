@@ -8,9 +8,7 @@ answers are locked, so every human label stays a blind one. The comparison is
 shown in the browser and saved as ``human_check_comparison.csv`` and
 ``human_check_comparison.md`` next to the answers.
 
-The panel shows whether the environment marked each episode as solved. The
-human rater sees this from the start, while the LLM reviewer did not (author's
-choice, 2026-12-13). Report this difference with the agreement numbers.
+The panel shows whether the environment marked each episode as solved.
 
 Run from ``pipeline/``::
 
