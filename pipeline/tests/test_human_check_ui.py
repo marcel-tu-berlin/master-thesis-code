@@ -61,9 +61,8 @@ def test_effect_lines_explain_unchanged_page() -> None:
     assert "verborgen" in eff[3]
 
 
-def test_reveal_needs_answers_and_fixes_buckets(tmp_path: Path) -> None:
+def test_outcome_shown_and_answers_saved(tmp_path: Path) -> None:
     import threading
-    import urllib.error
     import urllib.request
     from http.server import ThreadingHTTPServer
 
@@ -77,31 +76,22 @@ def test_reveal_needs_answers_and_fixes_buckets(tmp_path: Path) -> None:
         "id,premature,unstable,paralysis,note\nH01,,,,\n"
     )
     (tmp_path / "human_check_key_DO_NOT_OPEN_FIRST.json").write_text(
-        json.dumps({"H01": {"solved": True}})
+        json.dumps({"H01": {"solved": True, "unstable_actions": True}})
     )
     srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(tmp_path, None))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}"
-
-    def post(path: str, body: dict[str, str]) -> int:
-        req = urllib.request.Request(
-            url + path, json.dumps(body).encode(), method="POST"
-        )
-        try:
-            return urllib.request.urlopen(req).status
-        except urllib.error.HTTPError as e:
-            return e.code
-
     try:
-        assert post("/reveal", {"id": "H01"}) == 409
+        data = json.loads(urllib.request.urlopen(url + "/data").read())
+        assert data["outcomes"] == {"H01": True}
+        assert data["comparison"] is None
+        assert "unstable_actions" not in json.dumps(data)
         ans = {"id": "H01", "premature": "n", "unstable": "y", "paralysis": "n"}
-        assert post("/answer", ans) == 200
-        assert post("/reveal", {"id": "H01"}) == 200
-        assert post("/answer", {**ans, "unstable": "n", "note": "x"}) == 200
+        req = urllib.request.Request(
+            url + "/answer", json.dumps(ans).encode(), method="POST"
+        )
+        assert urllib.request.urlopen(req).status == 200
         row = (tmp_path / "human_check_answers.csv").read_text().splitlines()[1]
-        assert row == "H01,n,y,n,x"
-        assert json.loads((tmp_path / "human_check_revealed.json").read_text()) == {
-            "H01": True
-        }
+        assert row == "H01,n,y,n,"
     finally:
         srv.shutdown()
