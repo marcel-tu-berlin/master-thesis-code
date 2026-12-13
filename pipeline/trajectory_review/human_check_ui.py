@@ -382,7 +382,7 @@ function block(b){let t=esc(b.text);
  const err=b.kind=='result'&&b.text.includes('Action error')?' err':'';
  return `<div class="b ${b.kind}${err}">${b.kind=='reasoning'?'<i>reasoning</i>\\n':''}${b.kind=='content'?'<i>content</i>\\n':''}${t}</div>${b.effect?'<div class="eff">'+esc(b.effect)+'</div>':''}`}
 function show(){const t=T[i];document.getElementById('title').textContent=t.id;
- document.getElementById('main').innerHTML='<div class="sum"><b>Uebersicht:</b> '+esc(t.summary)+'</div>'+t.blocks.map(block).join('');document.getElementById('main').scrollTop=0;
+ document.getElementById('main').innerHTML='<div class="sum" style="font-size:16px">'+(t.id in R?(R[t.id]?'<b style="color:#2a7">&#10004; GELOEST laut Umgebung</b>':'<b style="color:#c33">&#10008; NICHT GELOEST laut Umgebung</b>'):'')+'</div><div class="sum"><b>Uebersicht:</b> '+esc(t.summary)+'</div>'+t.blocks.map(block).join('');document.getElementById('main').scrollTop=0;
  const a=A[t.id]||{};document.querySelectorAll('.q button').forEach(b=>b.classList.toggle('on',a[b.dataset.k]==b.dataset.v));
  document.getElementById('note').value=a.note||'';nav();llmBox();outBox()}
 function outBox(){const id=T[i].id,el=document.getElementById('out');
