@@ -133,6 +133,18 @@ installed the container-click addition in the GPU 1 inbox snapshot and lets
 `audit-fix/review_only.py <queue index>` reruns only the technical review of an
 E0 cell. A failed integrity check still stops the worker and its queue.
 
+Trace audit (2026-12-15, decision 0030 addendum): from inbox placebo (GPU 1) and
+tic-tac-toe placebo (GPU 0) on, and for all checkbox cells, a trace-audit finding
+no longer stops the queue: the worker writes `review_findings.json`, marks
+`review.json` with `trace_audit: findings pending` and the launcher continues.
+Every cell started before keeps the hard-stop audit. The monitor puts each pending
+cell into RUNNING.md as `ALERT: ... review pending: <run> trace-audit findings:
+<rule> (<n> episodes)`. If one looks critical, pause the card's running cell on the
+box with `nonblocking/pause_gpu.sh <0|1>` (`--dry` shows the path) and ask the user.
+To resolve a finding: fix the audit as on 2026-12-13, move `review.json` and
+`review_findings.json` of that cell aside, and rerun `audit-fix/review_only.py
+<queue index>`; resolve every pending cell before the blind analysis.
+
 Monitoring (2026-12-13): the GPU 1 stop of 2026-12-13 06:17 UTC sat for 16 h
 because alerts only went to `ALERTS.md` and a macOS notification. Since then the
 hourly Mac heartbeat (`monitor.py`) also writes every active problem alert as an

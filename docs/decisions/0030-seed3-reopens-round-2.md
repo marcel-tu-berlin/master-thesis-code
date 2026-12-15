@@ -107,3 +107,31 @@ outcome; the container-click test of 2026-12-13 still passes. Only the review of
 the existing E1 evaluations was rerun, nothing was retrained or re-evaluated; it
 passed. Files: `audit-fix/v2/`, previous copies in `audit-fix/orig-v1/`, new hash
 in `gpu1/audit-patch.json`.
+
+## Addendum 2026-12-15: the trace replay audit reports, it no longer stops
+
+Decided by the user on 2026-12-15 ("Ja, nur melden"): a finding of the per-family
+trace replay audit (`replication_ops/native_audit.py`, which reconstructs which
+element each click decided on) no longer stops the queue. Rule 3 of the
+preregistration is unchanged: it names crashes, missing updates, checkpoints or
+episodes, and the integrity checks reward replay, token recount and paired first
+observations, and all of these stay hard stops, together with the seed block,
+the 4,096-token budget, config equality, the metrics recompute, the source and
+stack binding and the cost ledger. The outcome consistency that the audit also
+covered (reward 0 or 1, reward equals success, termination equals env_done) is
+now a separate hard check; it holds on every seed-3 episode evaluated so far.
+
+An audit finding is written to `review_findings.json`; `review.json` keeps
+`integrity: pass` for the hard checks and adds `trace_audit: findings pending`
+with a per-rule count (the failing assert's source line, never an outcome). The
+queue continues. The monitor shows each pending cell as an `ALERT:` line in
+RUNNING.md, and the cell may be paused if the finding looks critical (user,
+2026-12-15). Every pending finding must be resolved and recorded before the
+blind analysis of all 20 cells.
+
+Cells whose worker started before this change keep the hard-stop audit (all
+cells up to `e2-email-inbox-noscroll-s4241-c4096` on GPU 1 and
+`e2-tic-tac-toe-s4245-c4096` on GPU 0). The two placebos of inbox and tic-tac-toe
+and the four checkbox cells run with the reporting audit. Files:
+`/workspace/master-thesis-seed3-20261208/nonblocking/` (patch, test, originals in
+`orig/`, `pause_gpu.sh`).
