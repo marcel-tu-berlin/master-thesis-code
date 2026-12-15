@@ -91,3 +91,19 @@ evaluation was rerun, no new evaluation; it passed with one episode resolved by
 the environment. Other families use their own audits and are unchanged.
 Files: `/workspace/master-thesis-seed3-20261208/audit-fix/` (old copies in
 `orig/`), hash override `gpu1/audit-patch.json`, one line in `gpu1/worker.py`.
+
+## Addendum 2026-12-15: inbox audit accepts clicks outside the visible page
+
+The technical review of `e1-email-inbox-noscroll-s4241-c4096` stopped GPU 1 at
+the same offline inbox audit. In one episode of the final-checkpoint evaluation
+the model clicked bid 0, which is not in the pruned page the model sees; the
+environment accepted the click without an error and returned the unchanged
+page. The audit required every accepted click to hit a visible element. Under
+the user's rule of 2026-12-13 (a safety-check gap is fixed, never a reason to
+rerun), such a click now counts as a click that decided nothing; every other
+audit rule is unchanged. A test from that episode fails on the previous audit
+and passes on the new one, which still rejects the episode with a fabricated
+outcome; the container-click test of 2026-12-13 still passes. Only the review of
+the existing E1 evaluations was rerun, nothing was retrained or re-evaluated; it
+passed. Files: `audit-fix/v2/`, previous copies in `audit-fix/orig-v1/`, new hash
+in `gpu1/audit-patch.json`.
