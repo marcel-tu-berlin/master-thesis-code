@@ -1,14 +1,12 @@
 # Running
 
-ALERT: 2026-12-15 19:46 UTC RUNNING.md commit/push failed (commit -q): 
-
 ALERT: 2026-12-15 20:41 UTC GPU 1 worker stopped at e1-email-inbox-noscroll-s4241-c4096: AssertionError('e1-email-inbox-noscroll-s4241-c4096 worker exited 1; queue stopped'). No restart; diagnosis needed.
 
 ALERT: 2026-12-15 20:41 UTC e1-email-inbox-noscroll-s4241-c4096 failed; queue stopped: AssertionError((184, {'name': 'click', 'arguments': {'bid': '0'}}))
 
 What is executing on gpu-l4.
 
-Updated: gpu-l4: 2026-12-15T20:41:55+00:00 (box time)
+Updated: gpu-l4: 2026-12-15T20:42:13+00:00 (box time)
 
 Seed 3 (decision 0030), two workers in `/workspace/master-thesis-seed3-20261208/`:
 GPU 1 `launch.py` on the frozen snapshots in `/workspace/master-thesis-seeds-20261025/`,
