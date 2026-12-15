@@ -2,6 +2,8 @@
 
 ALERT: 2026-12-14 08:59 UTC gpu-l4 unreachable from the Mac monitor since 3 hourly checks (VPN/SSH?). Runs below are from the last successful check.
 
+ALERT: 2026-12-15 08:28 UTC RUNNING.md commit/push failed (commit -q): 
+
 What is executing on gpu-l4.
 
 Updated: gpu-l4: 2026-12-14T04:18:27+00:00 (box time)
