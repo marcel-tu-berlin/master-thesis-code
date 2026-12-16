@@ -1,5 +1,7 @@
 # Running
 
+ALERT: 2026-12-16 14:47 UTC gpu-l4 unreachable from the Mac monitor since 3 hourly checks (VPN/SSH?). Runs below are from the last successful check.
+
 What is executing on gpu-l4.
 
 Updated: gpu-l4: 2026-12-16T07:51:11+00:00 (box time)
