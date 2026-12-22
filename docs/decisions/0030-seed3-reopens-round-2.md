@@ -10,7 +10,7 @@ unchanged. Execution follows [the seed-3 plan](../plans/seed3-20261207.md).
 
 The analysis rules are fixed by the preregistration in the thesis
 repository, `experiments/2026-12-08-seed3-preregistration.md`,
-sha256 `ae05b9906b01cc4ac4dc2736db72871f66324f0c744d244b51bf32d89f94c886`.
+sha256 `be0c3c26a4570567aabab135e29205c2b013ec4270a3e5ec510bd2fcda46aa94`.
 
 One worker runs on physical GPU 1. GPU 0 stays with the Qwen3-4B feasibility
 work. A second seed-3 worker on GPU 0 needs the user's confirmation that the 4B
