@@ -42,10 +42,5 @@ medium over all 8,000 seed-1/2 traces (done 2026-12-10, pack seed 20261210),
 `census_labels_fable_medium.json`. Earlier sample and pilot labels are a test
 run only and are not used.
 
-- Human check: label the 50 blinded traces in
-  `runs/llm-review-20261207/human-check/` with
-  `python -m trajectory_review.human_check_ui --dir runs/llm-review-20261207/human-check`
-  (run from `pipeline/`), then press "Abgleich mit LLM" for the comparison with
-  the census labels.
 - Seed-3 traces: review after seed 3 with identical settings (Fable 5.2, medium,
   same rubric and prompt).
