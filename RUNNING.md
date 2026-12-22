@@ -1,10 +1,8 @@
 # Running
 
-ALERT: 2026-12-22 17:48 UTC gpu-l4 unreachable from the Mac monitor since 3 hourly checks (VPN/SSH?). Runs below are from the last successful check.
-
 What is executing on gpu-l4.
 
-Updated: gpu-l4: 2026-12-22T14:19:54+00:00 (box time)
+Updated: gpu-l4: 2026-12-22T20:33:58+00:00 (box time)
 
 Seed 3 (decision 0030), two workers in `/workspace/master-thesis-seed3-20261208/`:
 GPU 1 `launch.py` on the frozen snapshots in `/workspace/master-thesis-seeds-20261025/`,
