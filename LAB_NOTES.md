@@ -145,6 +145,17 @@ To resolve a finding: fix the audit as on 2026-12-13, move `review.json` and
 `review_findings.json` of that cell aside, and rerun `audit-fix/review_only.py
 <queue index>`; resolve every pending cell before the blind analysis.
 
+Checkbox placebo on GPU 0: the last seed-3 cell (`e2placebo-l010-click-checkboxes-soft-s4243-c4096`,
+queue index 31) runs on GPU 0 while checkbox E2 runs on GPU 1. It depends on E0 only (its
+reference report); its config is byte-identical to the GPU 1 snapshot's. On the box:
+`launch_cell31_gpu0.py` (a copy of `launch_gpu0.py` restricted to index 31, status in
+`status-gpu0.json`) starts `gpu0/worker_cell31.py` (the GPU 0 worker, which here does not wait
+for E2's review; E0 and E1 reviews are still required) in `gpu0/checkbox/pipeline/`, where
+the seed-3 checkbox E0 and E1 runs were copied. `gpu1/worker.py` returns "paused" for index
+31, so the GPU 1 launcher ends as `paused` after E2 instead of starting the placebo, also after
+a restart. Files, the setup script and the original GPU 1 worker are in `placebo-gpu0/`.
+The monitor finds a cell on the other card when its claimed card has no run folder for it.
+
 Monitoring (2026-12-13): the GPU 1 stop of 2026-12-13 06:17 UTC sat for 16 h
 because alerts only went to `ALERTS.md` and a macOS notification. Since then the
 hourly Mac heartbeat (`monitor.py`) also writes every active problem alert as an

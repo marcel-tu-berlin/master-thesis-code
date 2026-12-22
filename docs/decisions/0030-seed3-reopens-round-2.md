@@ -135,3 +135,9 @@ cells up to `e2-email-inbox-noscroll-s4241-c4096` on GPU 1 and
 and the four checkbox cells run with the reporting audit. Files:
 `/workspace/master-thesis-seed3-20261208/nonblocking/` (patch, test, originals in
 `orig/`, `pause_gpu.sh`).
+
+## Addendum: the checkbox placebo runs on GPU 0
+
+To use both cards, the checkbox placebo runs on GPU 0 alongside checkbox E2 on GPU 1. The
+placebo depends on the seed-3 E0 reference only; config, seed, budgets and evaluation are
+identical to the queued cell. Operation details are in LAB_NOTES ("Checkbox placebo on GPU 0").
