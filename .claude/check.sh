@@ -1,6 +1,5 @@
 #!/bin/sh
-# The merge gate, as one command. Run by the Claude Stop and commit hooks, and
-# by CI, so both execute exactly this.
+# The merge gate, as one command. CI runs exactly this.
 #
 # CPU-only and a few seconds: format, lint, types, the pipeline's logic tests and
 # setup.sh's harness. Training and eval need the GPU box and are not part of the

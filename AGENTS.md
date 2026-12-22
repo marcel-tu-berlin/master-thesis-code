@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This file guides Codex (Codex.ai/code) when working in this repository.
+This file guides coding agents in this repository. `CLAUDE.md` is a symlink to it.
 
 The project studies token-efficiency reward shaping in agentic GRPO. The active
 E2 signal is relative successful-response length cost; cosine is historical and
@@ -22,130 +22,47 @@ still apply. Earlier single-card allocations describe their dated campaigns.
 
 ## Current campaign
 
-The five-family seed replication finished on 2026-11-22. Each family has two
-seeds including its original. All 20 retained cells passed verification. The
-controller stopped after the tabs 4246 placebo, before starting round 2, which
-the user withdrew on 2026-11-18. The reviewed comparisons are in
-`pipeline/runs/seed_replication_five_family_findings.md`. Decision 0029 and
-`docs/plans/seed-replication-20261025.md` record the scope. Leave the completed
-queue stopped. Desktop access still requires the user's release. That
-replication used GPU 1.
+`RUNNING.md` says what runs now and `BACKLOG.md` what is open. Read both before you
+touch the box or propose a run; this section holds only the standing limits.
 
-The five-family matched-placebo campaign is complete and reviewed as of
-2026-10-25. All artifacts are harvested, all scientific/counterpart reviews
-passed, task 9 is complete and the heartbeat is deleted. Read
-`pipeline/runs/placebo_l010_campaign_findings.md` for combined findings and
-next steps. The queue instructions below are historical: do not repeat these
-analyses, restart any cell/controller or contact the retired home host.
-Further experiments require separate authorization.
+Seed 3, the third seed of all five families, was authorized and launched on
+2026-12-08 and may use both L4s. Decision 0030 with its addenda is the authority,
+`docs/plans/seed3-20261207.md` the plan. Pausing, continuing and monitoring are in
+`LAB_NOTES.md`, "Seed 3 with pause and continue"; alerts are in
+`pipeline/runs/seed3-20261208-ops/ALERTS.md`.
 
-On 2026-10-18 the user authorized all five completed families' placebos at the
-matching dose 0.1, with one worker on L4 GPU 1 and one on the home RTX 4090.
-Read `docs/plans/placebo-l010-campaign.md` and decision 0028. L4 runs table then
-inbox then tabs; home runs checkboxes then tic-tac-toe. L4 remains the primary
-GPU host; the home desktop is auxiliary. Host differences are
-accepted and remain explicit comparison limitations. Each controller advances
-only after complete training/evaluation and technical checks; stop on unexpected
-failure, with no retry or overwrite. Check health hourly and harvest/review each
-completed placebo. Operations: `pipeline/runs/placebo-l010-20261018-ops/`.
-The older no-further-run statements below describe their original trios; this
-separate authorization admits only the five new placebo IDs. GPU 0 was excluded
-from that allocation. No replication, dose sweep or E3 is authorized.
+- Diagnose an unexpected stop before any restart, and report a failed integrity or
+  technical check. A paused or interrupted cell continues from its last checkpoint
+  (decision 0031). Do not rerun or overwrite a cell, and do not change a check, audit
+  or snapshot, without the user's go.
+- A trace-audit finding is reported and does not stop the queue. Every pending one
+  must be resolved before the blind analysis (decision 0030, 2026-12-15).
+- The per-seed analysis starts after all 20 cells, under the preregistration named in
+  decision 0030. Until then, report technical status only.
+- Either L4 may have to be freed at a few hours' notice. Use the pause mode for that
+  (decision 0031).
 
-On 2026-10-21 the user authorized stopping the completed home queue's HTTP
-service so the desktop can be shut down. Monitoring now contacts L4 only.
-After all five placebo findings and reviews are complete, report the combined
-conclusions and recommend next steps; recommendations do not authorize runs.
+These campaigns are complete and reviewed: the seed-4016, inbox, tic-tac-toe,
+click-tab-2 and click-checkboxes-soft trios, the five matched placebos (decision
+0028) and the second seed (decision 0029). The one-seed cross-family transfer study
+(`docs/plans/cross-family-evaluation-20261114.md`) is complete. Do not restart these
+runs or controllers and do not repeat the analyses. Results are in
+`pipeline/runs/*_findings.md`, the history in `LAB_NOTES.md`, "Campaign history".
 
-On 2026-10-21 the user approved an audit-only recovery for the completed inbox
-placebo and conditional tabs-only continuation after checks and counterpart
-review pass. Do not rerun inbox or restart the old controller. Read the approved
-recovery section in decision 0028 and the campaign plan. Restore hourly L4-only
-monitoring before tabs starts; preserve the frozen inbox artifacts unchanged.
+The three L4 replacements (`docs/plans/l4-replacements-20261204.md`) are complete
+too. These runs, with IDs ending in `-l4`, are the study runs. The RTX 4090
+originals are in `pipeline/runs/archive/rtx4090-replaced/` and are not part of the
+study. The findings files for checkbox seed 4232 (E2 and placebo) and the tic-tac-toe
+seed 4230 placebo still describe those originals, so do not cite them for the `-l4` runs.
 
-The completed click-tab-2 E0 -> E1 -> E2 campaign was approved on
-2026-10-13 after brief native checks, at seed 4231 on GPU 1. Its protocol is
-`docs/plans/click-tab-2-family-extension.md`; configs are `e{0,1,2}-click-tab-2.yaml`
-and operations are in `pipeline/runs/click-tab-2-campaign-s4231-ops/`. Retain the
-4096 trajectory / 4096 prompt / 8192 context / 8-turn limits and existing
-batch/continuation semantics. The GPU controller owns automatic advancement;
-stop after the trio or a runtime/integrity failure, without retries or overwrites.
-The user also authorized a parallel click-checkboxes-soft E0 -> E1 -> E2 trio
-on GPU 0, seed 4232, with the same budgets. Its protocol is
-`docs/plans/click-checkboxes-soft-family-extension.md`; operations are in
-`pipeline/runs/click-checkboxes-soft-campaign-s4232-ops/`. Its isolated deployment
-is `/workspace/master-thesis-code-checkboxes-soft`; never sync it over the live
-GPU 1 checkout. On 2026-10-15 the user requested GPU 0 back for a colleague and
-explicitly authorized aborting checkbox E2 without a checkpoint. Its controller
-is stopped; E0/E1 and the interrupted E2 evidence are preserved. GPU 0 was
-released to the colleague for that campaign. On 2026-10-16 the user authorized
-continuing checkbox on the
-personal RTX 4090 host `ssh omarchy-home`, under `~/experiments/master-thesis`.
-Only E2 restarted fresh, as `e2-click-checkboxes-soft-s4232-c4096-home`; retain
-the original E0/E1. Read `click-checkboxes-soft-home-s4232-ops/CONTINUATION.md`
-under `pipeline/runs/`. Its E2-only controller owns training, checkpoint
-evaluations and technical review. Record the L4/Ubuntu to 4090/Arch host change
-as a comparison confound. The frozen pipeline and recipe remain unchanged.
-Monitor both hosts using `click-checkboxes-soft-home-s4232-ops/monitor_hosts.py`
-under `pipeline/runs/`. It combines individual snapshots with each box timestamp.
-Do not use the old `monitor_parallel.py` or copy a single-host snapshot over the
-combined RUNNING.md. Retire the heartbeat after both scientific reviews,
-reports and task completions, or reported blockers leave no actionable monitoring.
-Both campaigns require scientific review and a user report before their tasks close.
-
-Checkbox completed on 2026-10-17: artifacts harvested and hash-verified,
-scientific analysis reported, and its task closed. Findings are in
-`pipeline/runs/click_checkboxes_soft_s4232_findings.md`. Independent counterpart
-review passed after reporting corrections on 2026-10-18; comparison limitations
-remain explicit. Do not repeat that
-analysis or restart checkbox. The tab campaign is also complete as recorded below.
-
-Tab review completed on 2026-10-18 after the user authorized an audit-only repair.
-The original auditor mistook a rejected call for a terminal click; the corrected
-copy and passing technical receipt preserve all frozen source and raw results.
-Scientific findings are in `pipeline/runs/click_tab_2_s4231_findings.md`.
-Independent counterpart review passed after reporting corrections on 2026-10-18.
-The analysis was reported and
-task UUID 031cfdc7-cc9c-46ac-b603-407591d32e8b completed. Both campaigns and their
-scientific reviews are complete; monitoring is retired. Do not restart runs or
-controllers, repeat completed analysis, or infer permission for another campaign.
-
-The tic-tac-toe trio is complete, harvested and reviewed. The user accepted its
-implemented batch/continuation semantics on 2026-10-13: retain native outcomes
-as primary and the stricter saved-prefix cutoff as sensitivity. This is not a
-hard per-action transcript cap. Read
-`pipeline/runs/tic_tac_toe_s4230_findings.md` before any continuation. Do not
-restart the completed arms or silently change the protocol. The user approved
-tic-tac-toe E0 -> E1 -> E2 on 2026-10-07, with a brief native
-logic check and automatic advancement at seed 4230 on GPU 1. The protocol is
-`docs/plans/tic-tac-toe-family-extension.md`; configs are
-`e0-tic-tac-toe.yaml`, `e1-tic-tac-toe.yaml`, and `e2-tic-tac-toe.yaml`.
-The GPU-side controller and receipts live in
-`pipeline/runs/tic-tac-toe-campaign-s4230-ops/`. Stop on runtime/integrity failure
-and after this trio. Its click-tab-2 and click-checkboxes-soft follow-ups were
-separately authorized and are now complete as recorded above. The mixed-inbox trio below is
-complete; its results are in `pipeline/runs/inbox_s4021_c4096_findings.md`.
-
-The initial seed-4016 E0/E1/E2 trio is complete and retained as first evidence.
-Decisions 0021/0022/0023 and `docs/plans/e0-e2-campaign.md` define that comparison;
-its results are in `pipeline/runs/e0_e2_s4016_findings.md`.
-The user approved the mixed-inbox extension on 2026-09-29: automatically run,
-harvest and review E0 -> E1 -> E2 at seed 4021 on GPU 1, then stop. The protocol is
-`docs/plans/inbox-family-extension.md`, with `e0-inbox.yaml`, `e1-inbox.yaml` and
-`e2-inbox.yaml`. Pause advancement for an unresolved runtime/integrity failure or
-a new scientific issue requiring a decision. The accepted qualification caveats
-are in `pipeline/runs/family_extension_s4019_findings.md`. Other weights (0.05/0.2),
-the separate placebo run, and seeds 4017/4018 remain prepared but deferred.
-The user's correction restarts all three inbox arms with fresh `-c4096` run IDs;
-the earlier 5,120-token attempt is retained separately and cannot supply E0.
-Decision 0025 fixes all active experiments at 4,096 trajectory tokens (including
-tool feedback), 4,096 prompt tokens, 8,192 context and 8 turns, including checkpoint
-evaluation. Family approval does not authorize budget changes. Changing these
-limits requires explicit user approval; `test_campaign_budgets.py` guards them.
-No warm start. Both trained arms use 300 updates, batch size 4, eight rollouts,
-`naive_sum` and `scale_rewards: none`; only the shaped component changes.
-E3 remains deferred. Statistical precision and off-target validation are
-interpretation tasks, not launch gates. Costs are recorded from the first run.
+- Only seed 3 is authorized. Other doses, E3, the 4B model and any further run or
+  replication need the user's explicit go. A recommendation is not an authorization.
+- Decision 0025 fixes every active experiment, checkpoint evaluation included, at
+  4,096 trajectory tokens (tool feedback counts), 4,096 prompt tokens, 8,192 context
+  and 8 turns. Only the user changes these limits; `test_campaign_budgets.py` guards them.
+- Trained arms use 300 updates, batch size 4, eight rollouts, `naive_sum` and
+  `scale_rewards: none`, with no warm start. Only the shaped component changes.
+- The home desktop is retired as a run host. Do not contact it without the user's release.
 
 Earlier runs and findings moved unchanged to
 `pipeline/runs/archive/development-2026-09-24/`; original references below and
@@ -220,7 +137,7 @@ the names invite the mistake; treat every other pre-`a19b1ff` config the same wa
 ## Git workflow
 
 Work on `master`. Always. Do not create branches or git worktrees for this repo -
-no feature branches, no `.Codex/worktrees/` copies. Make changes directly on
+no feature branches, no `.claude/worktrees/` copies. Make changes directly on
 `master` in the main checkout, and commit there only when asked. If a tool or skill
 drops you onto any branch other than `master`, stop and move the work back onto
 `master` before continuing.
@@ -303,9 +220,9 @@ Edit and run tests on the Mac. Training and eval run on the GPU box
 `/workspace/master-thesis-code`.
 
 ```bash
-# the whole gate in one command - what CI runs, and what the commit hook runs:
+# the whole gate in one command - the same script CI runs:
 # ruff format --check, ruff check, mypy, the pytest suite, the setup harness
-./.Codex/check.sh
+./.claude/check.sh
 
 # tests: CPU-only, a few seconds, no GPU stack required
 cd pipeline && ../.venv-test/bin/python -m pytest tests/ -q
