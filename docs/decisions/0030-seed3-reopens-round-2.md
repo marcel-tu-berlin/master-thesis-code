@@ -8,9 +8,9 @@ as the third seed of all five families: positions 21 to 40 of the frozen round-1
 launch queue, with configs, recipe, budgets and family runtime snapshots
 unchanged. Execution follows [the seed-3 plan](../plans/seed3-20261207.md).
 
-The analysis rules are fixed by the frozen preregistration in the thesis
+The analysis rules are fixed by the preregistration in the thesis
 repository, `experiments/2026-12-08-seed3-preregistration.md`,
-sha256 `a06db8e4710fef5d0206d2d7942b52a3e2e590ecda45d2a6fc8bb6032c13a36a`.
+sha256 `ae05b9906b01cc4ac4dc2736db72871f66324f0c744d244b51bf32d89f94c886`.
 
 One worker runs on physical GPU 1. GPU 0 stays with the Qwen3-4B feasibility
 work. A second seed-3 worker on GPU 0 needs the user's confirmation that the 4B
