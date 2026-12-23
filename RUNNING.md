@@ -2,7 +2,7 @@
 
 What is executing on gpu-l4.
 
-Updated: gpu-l4: 2026-12-23T11:50:31+00:00 (box time)
+Updated: gpu-l4: 2026-12-23T23:46:44+00:00 (box time)
 
 Seed 3 (decision 0030), two workers in `/workspace/master-thesis-seed3-20261208/`:
 GPU 1 `launch.py` on the frozen snapshots in `/workspace/master-thesis-seeds-20261025/`,
@@ -16,4 +16,4 @@ Workers: GPU 1: paused. GPU 0: running.
 
 | Run | Phase | PID | GPU | Rough duration |
 |---|---|---|---|---|
-| e2placebo-l010-click-checkboxes-soft-s4243-c4096 | train | 293879 | 0 | about 1-3 days with evaluations |
+| e2placebo-l010-click-checkboxes-soft-s4243-c4096 | eval | 293879 | 0 | about 1-3 days with evaluations |
