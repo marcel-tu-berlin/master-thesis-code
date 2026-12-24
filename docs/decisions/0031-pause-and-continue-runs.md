@@ -25,10 +25,14 @@ What it means for the study:
   checkpoint once the cause is fixed. The preregistration's analysis rules are
   unchanged.
 - A continued run is not bit-identical to an uninterrupted one: vLLM sampling
-  restarts from fresh random state. Prompt order, optimizer, scheduler, step
-  count and (since 2026-12-11) the placebo shuffle continue unchanged (checked on CPU with
+  restarts from fresh random state. Optimizer, scheduler, step count and
+  (since 2026-12-11) the placebo shuffle continue unchanged (checked on CPU with
   TRL 1.6 / transformers 5.12). Runs were never bit-reproducible, so the thesis
   claims nothing that depends on it.
+- The order of the training questions does not continue unchanged. After the
+  resume at update 270, the seed-3 E2 runs on email-inbox-noscroll (s4241) and
+  tic-tac-toe (s4245) received the remaining training questions in a different
+  order (shown for updates 291 to 300). The two runs are kept as they are.
 - Same hardware class still applies: continue only on the L4s.
 
 Seed 3 runs on frozen snapshots that predate this mode. It reaches a snapshot
