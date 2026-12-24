@@ -156,6 +156,10 @@ the seed-3 checkbox E0 and E1 runs were copied. `gpu1/worker.py` returns "paused
 a restart. Files, the setup script and the original GPU 1 worker are in `placebo-gpu0/`.
 The monitor finds a cell on the other card when its claimed card has no run folder for it.
 
+The hourly monitor `local.seed3-monitor` is unloaded since all 20 cells are harvested; its
+plist and script are kept. Reload with `launchctl bootstrap gui/$(id -u)
+~/Library/LaunchAgents/local.seed3-monitor.plist`.
+
 Monitoring (2026-12-13): the GPU 1 stop of 2026-12-13 06:17 UTC sat for 16 h
 because alerts only went to `ALERTS.md` and a macOS notification. Since then the
 hourly Mac heartbeat (`monitor.py`) also writes every active problem alert as an

@@ -6,12 +6,6 @@ and rejected alternatives belong in the decision records or history, not here.
 
 ## Seed 3 (decision 0030)
 
-- Seed-3 monitoring runs hourly as the launchd job `local.seed3-monitor`
-  (`pipeline/runs/seed3-20261208-ops/monitor.py`): blind technical status,
-  harvest of reviewed cells without checkpoints, RUNNING.md commit and push.
-  Problems and milestones go to `ALERTS.md` there and a macOS notification;
-  act on each alert. Unload the job (`launchctl bootout
-  gui/$(id -u)/local.seed3-monitor`) once all 20 cells are harvested.
 - After all 20 cells: per-seed analysis under the preregistration, then the
   thesis updates listed in the plan.
 
