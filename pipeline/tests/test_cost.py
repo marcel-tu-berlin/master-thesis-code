@@ -44,8 +44,7 @@ def test_unknown_allocation_does_not_invent_gpu_hours(tmp_path, monkeypatch):
     assert end["allocated_gpu_hours"] is None
 
 
-@pytest.mark.parametrize("multi_turn", [False, True])
-def test_episode_cost_excludes_environment_from_inference(multi_turn, monkeypatch):
+def test_episode_cost_excludes_environment_from_inference(monkeypatch):
     now = 0.0
 
     def spend(seconds):
@@ -63,15 +62,13 @@ def test_episode_cost_excludes_environment_from_inference(multi_turn, monkeypatc
         def answer(self, answer=""):
             spend(3)
             self.moves += 1
-            self.done = not multi_turn or self.moves == 2
+            self.done = self.moves == 2
             self.reward = float(self.done)
             return "feedback"
 
     def generate(*args):
         spend(5)
-        if multi_turn:
-            return {"role": "assistant", "content": ""}, [("answer", {})], 10
-        return "answer", 10
+        return {"role": "assistant", "content": ""}, [("answer", {})], 10
 
     flushed = []
 
@@ -79,22 +76,17 @@ def test_episode_cost_excludes_environment_from_inference(multi_turn, monkeypatc
         flushed.append(json.loads(agentic_eval._episode_line(i, 100 + i, result)))
         spend(100)  # Serialization/I/O must not inflate the next episode's time.
 
-    if multi_turn:
-        results = agentic_eval._run_multiturn_episodes(
-            Env(),
-            2,
-            100,
-            generate,
-            max_turns=3,
-            make_messages=lambda obs: [],
-            tool_names={"answer"},
-            on_result=on_result,
-        )
-    else:
-        results = agentic_eval._run_episodes(
-            Env(), 2, 100, generate, on_result=on_result
-        )
-    expected_inference, expected_episode = (10, 18) if multi_turn else (5, 10)
+    results = agentic_eval._run_multiturn_episodes(
+        Env(),
+        2,
+        100,
+        generate,
+        max_turns=3,
+        make_messages=lambda obs: [],
+        tool_names={"answer"},
+        on_result=on_result,
+    )
+    expected_inference, expected_episode = 10, 18
     for result, line in zip(results, flushed, strict=True):
         assert result.correct and result.stop_reason == "env_done"
         assert result.inference_wall_seconds == expected_inference
@@ -107,6 +99,6 @@ def test_episode_cost_excludes_environment_from_inference(multi_turn, monkeypatc
         "episode_wall_seconds": 2 * expected_episode,
         "inference_wall_seconds": 2 * expected_inference,
     }
-    old = agentic_eval._metrics_to_dict(compute_metrics([SampleResult(True, 10)]))
-    assert old["cost"]["episode_wall_seconds"] is None
-    assert old["cost"]["n_timed_episodes"] == 0
+    untimed = agentic_eval._metrics_to_dict(compute_metrics([SampleResult(True, 10)]))
+    assert untimed["cost"]["episode_wall_seconds"] is None
+    assert untimed["cost"]["n_timed_episodes"] == 0

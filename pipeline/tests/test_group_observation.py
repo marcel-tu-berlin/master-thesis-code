@@ -1,8 +1,9 @@
-"""Bounded pilot observation must not change the reward or its inputs."""
+"""The saved training batches must not change the reward or its inputs."""
 
 import copy
 import json
 import random
+from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +14,8 @@ from training.group_observation import GroupObservation
 from training.rewards.compose import NaiveSumComposer
 from training.rewards.env_reward import EnvReward
 
+CONFIG = Path(__file__).resolve().parents[1] / "configs" / "e1.yaml"
+
 
 class Tokenizer:
     def encode(self, text, add_special_tokens=False):
@@ -20,7 +23,7 @@ class Tokenizer:
 
 
 def config():
-    return yaml.safe_load(Path("tests/fixtures/g4-e1.yaml").read_text())
+    return yaml.safe_load(CONFIG.read_text())
 
 
 def batch(step):
@@ -75,15 +78,13 @@ def test_observation_is_transparent_bounded_and_preserves_cost_variation(tmp_pat
     assert [r["slot_index"] for r in group] == list(range(8))
     assert len({r["seed"] for r in group}) == 1
     assert [r["model_tokens"] for r in group] == list(range(1, 9))
-    assert (
-        group[0]["raw_rewards"]["token_length"]
-        > group[3]["raw_rewards"]["token_length"]
-    )
-    assert group[6]["raw_rewards"]["non_termination"] == 0
-    assert group[7]["raw_rewards"]["non_termination"] == -1
+    # The length cost is recorded in every arm, E1 included.
+    length = [r["raw_rewards"]["successful_length"] for r in group]
+    assert 0 > length[0] > length[3] and length[4:] == [0] * 4
+    assert [r["raw_rewards"]["env_reward"] for r in group] == [1.0] * 4 + [0.0] * 4
 
 
-def test_observation_rejects_missing_duplicate_misaligned_and_old_evidence(tmp_path):
+def test_observation_rejects_missing_duplicate_misaligned_and_existing_output(tmp_path):
     record = observer(tmp_path)
     wrapped = record.wrap_reward(NaiveSumComposer([(EnvReward(), 1.0)]))
     bad = batch(1)
@@ -100,11 +101,72 @@ def test_observation_rejects_missing_duplicate_misaligned_and_old_evidence(tmp_p
         observer(tmp_path)
 
 
+def _trainer(settings: dict):
+    """Build a single-process CPU harness around unmodified TRL methods."""
+    import torch
+    from accelerate import Accelerator
+    from transformers import AutoTokenizer, TrainerState
+    from trl import GRPOConfig, GRPOTrainer
+
+    from training.registry import get_model_config
+
+    trainer = object.__new__(GRPOTrainer)
+    trainer.accelerator = Accelerator(cpu=True)
+    if trainer.accelerator.num_processes != 1:
+        raise ValueError("this harness requires one process")
+    trainer.model = SimpleNamespace(training=True, is_gradient_checkpointing=False)
+    trainer.args = SimpleNamespace(
+        delta=None,
+        report_to=[],
+        gradient_checkpointing_kwargs=None,
+        steps_per_generation=32,
+        gradient_accumulation_steps=32,
+        per_device_train_batch_size=1,
+    )
+    trainer.state = TrainerState()
+    for name in ("epsilon_low", "epsilon_high", "loss_type", "scale_rewards"):
+        setattr(trainer, name, settings[name])
+    trainer.importance_sampling_level = settings["importance_sampling_level"]
+    trainer.beta = 0.0
+    trainer.use_vllm = True
+    trainer.vllm_importance_sampling_mode = "token_truncate"
+    for name in (
+        "top_entropy_quantile",
+        "off_policy_mask_threshold",
+        "vllm_importance_sampling_correction",
+        "vllm_importance_sampling_clip_min",
+        "vllm_importance_sampling_clip_max",
+    ):
+        setattr(trainer, name, GRPOConfig.__dataclass_fields__[name].default)
+    trainer.num_iterations = 1
+    trainer.num_generations = 8
+    trainer.multi_objective_aggregation = "sum_then_normalize"
+    trainer.reward_weights = torch.ones(1)
+    trainer.reward_processing_classes = [None]
+    trainer.reward_func_names = ["naive_sum_composer"]
+    trainer._metrics = {"train": defaultdict(list)}
+    trainer._logs = defaultdict(list)
+    trainer._logs["rewards"] = defaultdict(list)
+    trainer._logs["extra"] = defaultdict(list)
+    trainer._pending_extra_logs = defaultdict(list)
+    trainer._pending_metrics = defaultdict(list)
+    trainer.processing_class = AutoTokenizer.from_pretrained(
+        get_model_config(config()["model"]["slug"])["model_name"],
+        revision=config()["model"]["revision"],
+        local_files_only=True,
+    )
+    trainer._tokenizer = trainer.processing_class
+    trainer._is_vlm = False
+    trainer.pad_to_multiple_of = None
+    trainer.mask_truncated_completions = False
+    trainer.tools = []
+    return trainer
+
+
 def test_native_observation_keeps_advantages_loss_gradients_and_rng(tmp_path):
     torch = pytest.importorskip("torch")
     pytest.importorskip("trl")
     import numpy as np
-    from probes.readiness_replay import _trainer
 
     trainer = _trainer(
         {
@@ -172,4 +234,4 @@ def test_native_observation_keeps_advantages_loss_gradients_and_rng(tmp_path):
     assert torch.count_nonzero(gradients[1]) > 0
     saved = json.loads(record.path.read_text())
     assert saved["optimizer_step"] == 300
-    assert any(r["raw_rewards"]["non_termination"] == -1 for r in saved["records"])
+    assert any(r["raw_rewards"]["successful_length"] < 0 for r in saved["records"])

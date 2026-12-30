@@ -1,16 +1,7 @@
-# The CPU-only venv the tests run in on the Mac (Python 3.12.6). It is NOT
-# requirements.lock.txt: that one pins +cu130 wheels and a Linux-only vllm, and
-# will not install here. Recreate with:
+# The CPU-only environment of the tests (Python 3.12.6). It is NOT
+# requirements.lock.txt: that one pins +cu130 wheels and a Linux-only vllm.
 #   uv venv .venv-test --python 3.12.6
 #   uv pip install --python .venv-test/bin/python -r requirements-test.lock.txt
-# Regenerate the same way as the main lock (see its header), via a temp file so a
-# failed freeze cannot leave an empty lock that still installs cleanly. The sed
-# strips the ANSI bold uv writes even when redirected:
-#   uv pip freeze --python .venv-test/bin/python \
-#     | sed $'s/\033\[[0-9;]*m//g' > /tmp/pins.new \
-#     && grep -q '^torch==' /tmp/pins.new \
-#     && { sed -n '/^#/p' requirements-test.lock.txt; cat /tmp/pins.new; } > /tmp/lock.new \
-#     && mv /tmp/lock.new requirements-test.lock.txt
 aiohappyeyeballs==2.6.2
 aiohttp==3.14.1
 aiosignal==1.4.0

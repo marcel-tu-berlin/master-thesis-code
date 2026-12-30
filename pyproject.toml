@@ -1,13 +1,12 @@
 # Tooling config only. The pipeline is run as scripts from `pipeline/` and is not
 # installed as a package, so there is no [project] table and no build backend
-# here - only the settings ruff and mypy read. `.claude/check.sh` is what runs
-# them, and CI runs that same script.
+# here - only the settings ruff and mypy read. `tests/check.sh` is what
+# runs them.
 
 [tool.ruff]
 line-length = 88
 target-version = "py312"
-# Results on disk, never source. The two review documents quote code as it
-# stood at review time; reformatting those snippets falsifies the record.
+# Results on disk, never source.
 extend-exclude = ["pipeline/runs", "*.md"]
 
 [tool.ruff.lint]
@@ -34,7 +33,7 @@ known-first-party = ["domains", "eval", "training"]
 
 [tool.mypy]
 python_version = "3.12"
-# torch, transformers, trl, matplotlib and the OpenEnv clone ship partial or no
+# torch, transformers, trl and the OpenEnv clone ship partial or no
 # stubs. Type-checking our own code is the point; chasing third-party stubs is
 # not.
 ignore_missing_imports = true

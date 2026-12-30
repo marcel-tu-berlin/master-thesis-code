@@ -29,6 +29,6 @@ jobs:
           uv pip install --python .venv-test/bin/python
           -r requirements-test.lock.txt --torch-backend=cpu
 
-      # One step, because .claude/check.sh IS the gate. Running the pieces
+      # One step, because tests/check.sh IS the gate. Running the pieces
       # separately here would let CI and a local run drift apart.
-      - run: ./.claude/check.sh
+      - run: ./tests/check.sh

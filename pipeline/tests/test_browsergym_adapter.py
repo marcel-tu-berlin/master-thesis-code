@@ -87,10 +87,7 @@ def test_same_seed_is_the_same_task():
     assert c.reset_calls[0] == c.reset_calls[1]
 
 
-def test_default_task_mix_pairs_headroom_with_axis_separation():
-    # click-option gives base-model headroom; click-checkboxes is the family whose
-    # success sits below its termination rate, which is what decouples task
-    # performance from the off-target axis.
+def test_default_task_mix():
     c = _FakeClient()
     a = _adapter(c)
     a.reset(seed=0)

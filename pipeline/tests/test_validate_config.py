@@ -11,7 +11,7 @@ def _base():
     return {
         "experiment_id": "x",
         "model": {"slug": "qwen3-1.7b"},
-        "training": {"mode": "agentic", "env": "reasoning_gym"},
+        "training": {"mode": "agentic", "env": "browsergym"},
         "rewards": {},
     }
 
@@ -55,8 +55,8 @@ def _agentic_base():
         "model": {"slug": "qwen3-1.7b"},
         "training": {
             "mode": "agentic",
-            "env": "reasoning_gym",
-            "env_config": {"dataset": "chain_sum", "size": 8},
+            "env": "browsergym",
+            "env_config": {"tasks": ["click-option"], "size": 8},
         },
         "rewards": {"env_reward": {"enabled": True}},
     }
@@ -64,7 +64,6 @@ def _agentic_base():
 
 def test_accepts_browsergym_env_config_keys():
     cfg = _agentic_base()
-    cfg["training"]["env"] = "browsergym"
     cfg["training"]["env_config"] = {
         "tasks": ["click-option"],
         "benchmark": "miniwob",
@@ -76,7 +75,6 @@ def test_accepts_browsergym_env_config_keys():
 
 def test_rejects_browsergym_seed_block_above_uint32():
     cfg = _agentic_base()
-    cfg["training"]["env"] = "browsergym"
     cfg["seed"] = 4294
     with pytest.raises(ValueError, match="uint32"):
         validate_config(cfg)
@@ -84,14 +82,13 @@ def test_rejects_browsergym_seed_block_above_uint32():
 
 def test_accepts_last_complete_browsergym_seed_block():
     cfg = _agentic_base()
-    cfg["training"]["env"] = "browsergym"
     cfg["seed"] = 4293
     validate_config(cfg)
 
 
 def test_rejects_unknown_env_config_key():
     cfg = _agentic_base()
-    cfg["training"]["env_config"]["datsaet"] = "typo"  # misspelled
+    cfg["training"]["env_config"]["taks"] = "typo"  # misspelled
     with pytest.raises(ValueError, match="env_config"):
         validate_config(cfg)
 
@@ -108,7 +105,7 @@ def test_accepts_known_eval_keys():
 
 def test_rejects_unknown_eval_key():
     cfg = _agentic_base()
-    cfg["eval"] = {"ood_probes": {"far": "mmlu"}}  # the gap that slipped through before
+    cfg["eval"] = {"ood_probes": {"far": "mmlu"}}
     with pytest.raises(ValueError, match="eval"):
         validate_config(cfg)
 
@@ -120,22 +117,22 @@ def test_rejects_unknown_eval_agentic_key():
         validate_config(cfg)
 
 
-# --- training block: the last config section with no key whitelist ---
-# Every training key has a default in grpo_runner._grpo_config, so a typo used to
-# validate fine, be ignored, and leave the run training at a geometry its own
-# frozen config contradicted.
+# --- training block ---
+# Every training key has a default in grpo_runner._grpo_config, so an accepted
+# typo would leave the run training at a geometry its own frozen config
+# contradicts.
 
 
 def test_rejects_unknown_training_key():
     cfg = _agentic_base()
-    cfg["training"]["max_prompt_lenght"] = 6144  # the real typo shape
+    cfg["training"]["max_prompt_lenght"] = 6144
     with pytest.raises(ValueError, match="training keys"):
         validate_config(cfg)
 
 
 def test_rejects_training_key_that_is_read_nowhere():
-    # Both were range-checked but never read: grad accum is derived from
-    # batch_size / micro_batch_size, and dataset size comes from env_config.size.
+    # Grad accum is derived from batch_size / micro_batch_size, and the dataset
+    # size comes from env_config.size.
     for dead in ("gradient_accumulation_steps", "dataset_size_limit"):
         cfg = _agentic_base()
         cfg["training"][dead] = 8
@@ -158,10 +155,10 @@ def test_accepts_every_training_key_the_code_reads():
         weight_decay=0.1,
         warmup_ratio=0.1,
         vllm_importance_sampling_mode="token_truncate",
-        optim="paged_adamw_8bit",
-        lr_scheduler_type="cosine",
+        optim="adamw_torch_fused",
+        lr_scheduler_type="constant_with_warmup",
         num_iterations=2,
-        use_liger_kernel=True,
+        use_liger_kernel=False,
         loss_type="dapo",
     )
     validate_config(cfg)  # must not raise
@@ -175,8 +172,8 @@ def test_rejects_zero_num_iterations():
 
 
 def test_rejects_unknown_model_key():
-    # `model` was the last block without a whitelist: a typo here fell back to
-    # the runner default while the frozen config recorded the intended value.
+    # A typo would fall back to the runner default while the frozen config
+    # records the intended value.
     cfg = _agentic_base()
     cfg["model"]["lora_rnk"] = 8
     with pytest.raises(ValueError, match="model keys"):
@@ -193,7 +190,7 @@ def test_accepts_every_model_key_the_code_reads():
         max_seq_length=8192,
         use_vllm=True,
         gpu_memory_utilization=0.3,
-        vllm_enable_sleep_mode=True,
+        vllm_enable_sleep_mode=False,
     )
     validate_config(cfg)  # must not raise
 
@@ -208,8 +205,7 @@ def test_rejects_mutable_or_malformed_model_revision(revision):
 
 def test_accepts_every_vllm_importance_sampling_mode():
     # The four TRL 1.6 modes plus "off" (correction disabled). Absent is also
-    # legal and means TRL's default, so pre-fix frozen configs keep their
-    # recorded semantics.
+    # legal and means TRL's default.
     for mode in (
         "token_truncate",
         "token_mask",
@@ -240,8 +236,8 @@ def test_rejects_unknown_env_server_key():
 
 # --- split seed_offset must stay inside one seed's question block ---
 # The eval seed base is seed * SEED_BLOCK + offset, so an offset at or above
-# SEED_BLOCK lands inside the NEXT seed's block: seed 42's shifted split would
-# evaluate on exactly the questions the seed-43 replicate trained on, silently.
+# SEED_BLOCK lands inside the NEXT seed's block, on the questions that seed
+# trained on.
 
 
 def _cfg_with_offset(offset):
@@ -270,10 +266,9 @@ def test_rejects_non_int_split_seed_offset():
 
 
 # --- the whole split range must dodge training questions and the block edge ---
-# Bounding only the offset let two contaminations validate: an offset below
-# env_config.size replays this seed's own training questions, and an offset
-# near SEED_BLOCK runs its last episodes in the next seed's block, whose
-# bottom is that seed's training range. Both inflate "held-out" accuracy.
+# An offset below env_config.size replays this seed's own training questions, and
+# an offset near SEED_BLOCK runs its last episodes in the next seed's block, whose
+# bottom is that seed's training range. Both would inflate "held-out" accuracy.
 
 
 def test_rejects_split_range_crossing_the_next_seed_block():
@@ -301,9 +296,8 @@ def test_accepts_split_offset_at_the_training_range_end():
 
 
 # --- an explicit max_turns the resolver would silently rewrite is rejected ---
-# resolve_max_turns coerces 0 and negatives to 1, so a config stating
-# max_turns: 0 used to train and eval as a 1-turn episode while its frozen
-# config recorded 0 - the recorded cap and the executed cap disagreed.
+# resolve_max_turns coerces 0 and negatives to 1, so the recorded cap and the
+# executed cap would disagree.
 
 
 def test_rejects_explicit_zero_or_negative_max_turns():
@@ -335,8 +329,6 @@ def test_rejects_zero_max_turns_in_a_split_env_config():
 
 def test_resolve_max_turns_defaults_to_one_on_both_sides():
     # Unset max_turns must mean the same episode process in training and eval.
-    # The old pair of defaults - TRL capped at 1, eval looping 8 - measured a
-    # policy under an episode length it never trained with.
     from training.config_schema import resolve_max_turns
 
     assert resolve_max_turns(None) == 1
@@ -352,7 +344,7 @@ def _scale_base():
     return {
         "experiment_id": "x",
         "model": {"slug": "qwen3-1.7b"},
-        "training": {"mode": "agentic", "env": "reasoning_gym"},
+        "training": {"mode": "agentic", "env": "browsergym"},
     }
 
 
@@ -383,4 +375,42 @@ def test_loss_type_is_explicitly_validated():
 
     cfg["training"]["loss_type"] = "token_mean"
     with pytest.raises(ValueError, match="loss_type"):
+        validate_config(cfg)
+
+
+# --- switches and rewards the study configs record as off ---
+
+
+@pytest.mark.parametrize(
+    "block,key",
+    [
+        ("model", "load_in_4bit"),
+        ("model", "vllm_enable_sleep_mode"),
+        ("training", "use_liger_kernel"),
+    ],
+)
+def test_unused_switches_are_accepted_only_when_off(block, key):
+    cfg = _agentic_base()
+    cfg[block][key] = False
+    validate_config(cfg)
+    cfg[block][key] = True
+    with pytest.raises(ValueError, match=f"{block}.{key}"):
+        validate_config(cfg)
+
+
+@pytest.mark.parametrize("name", ["token_length", "non_termination"])
+def test_unused_rewards_are_accepted_only_when_disabled(name):
+    cfg = _agentic_base()
+    cfg["rewards"][name] = {"enabled": False}
+    validate_config(cfg)
+    for bad in ({"enabled": True}, {}):
+        cfg["rewards"][name] = bad
+        with pytest.raises(ValueError, match=name):
+            validate_config(cfg)
+
+
+def test_other_composers_are_rejected():
+    cfg = _agentic_base()
+    cfg["rewards"]["compose_method"] = "advantage_weighted"
+    with pytest.raises(ValueError, match="compose_method"):
         validate_config(cfg)

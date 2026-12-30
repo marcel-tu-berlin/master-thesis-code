@@ -1,23 +1,22 @@
-"""Statistical-CI upgrades (T1.4 Wilson, T2.3 threshold-in-bootstrap).
+"""Confidence intervals of the evaluation metrics.
 
-The bug being fixed: a percentile bootstrap on a binary 0/1 vector collapses to
-a zero-width [p, p] interval at p=0 or p=1 (e.g. the capability_floor 6/6 case
-reads as [1.0, 1.0], hiding all uncertainty). Wilson gives a proper interval.
-For over/under-thinking rates the threshold was frozen before bootstrapping, so
-its estimation variance never entered the CI — T2.3 recomputes it per replicate.
+A percentile bootstrap on a binary 0/1 vector collapses to a zero-width [p, p]
+interval at p=0 or p=1; Wilson gives a proper interval. For the over- and
+under-thinking rates the threshold is recomputed per bootstrap replicate, so its
+estimation variance enters the interval.
 """
 
 import numpy as np
 
 from eval.metrics import SampleResult, _thinking_rate, _wilson_ci, compute_metrics
 
-# ---- T1.4: Wilson proportion CI ---------------------------------------------
+# ---- Wilson proportion CI ---------------------------------------------
 
 
 def test_wilson_not_degenerate_at_p1():
-    lo, hi = _wilson_ci(6, 6)  # 6/6 — the capability_floor saturation case
+    lo, hi = _wilson_ci(6, 6)
     assert hi == 1.0
-    assert lo < 1.0  # the fix: NOT [1.0, 1.0]
+    assert lo < 1.0  # not [1.0, 1.0]
     assert 0.5 < lo < 0.75  # true Wilson ~0.61
 
 
@@ -42,10 +41,10 @@ def test_accuracy_ci_uses_wilson_for_all_correct():
     m = compute_metrics([SampleResult(correct=True, n_tokens=20) for _ in range(6)])
     assert m.accuracy == 1.0
     assert m.accuracy_ci_high == 1.0
-    assert m.accuracy_ci_low < 1.0  # was [1.0, 1.0] under percentile bootstrap
+    assert m.accuracy_ci_low < 1.0
 
 
-# ---- T2.3: over/under-thinking rate CI propagates threshold variance --------
+# ---- over/under-thinking rate CI propagates threshold variance --------
 
 
 def test_thinking_rate_override_is_wilson_around_point():
@@ -111,9 +110,8 @@ def test_thinking_rate_no_correct_returns_none():
 
 
 # --- correct-only token mean: the efficiency number ---
-# `mean_token_count` pools failures, which run to the generation cap, so a change
-# in failure rate there is indistinguishable from a change in length. That is the
-# confound that voided e9-e21, and the honest number lived only inside plots.py.
+# `mean_token_count` pools failures, which often run to the generation cap, so a
+# change in failure rate there is indistinguishable from a change in length.
 
 
 def test_mean_token_count_correct_excludes_failures():
@@ -142,22 +140,6 @@ def test_mean_token_count_correct_ci_brackets_the_mean():
     assert m.mean_token_count_correct <= m.mean_token_count_correct_ci_high
 
 
-def test_correct_only_mean_agrees_with_the_plotting_helper():
-    # Two implementations over different input types (SampleResult vs report
-    # samples). Pin them together so they cannot drift.
-    from eval.agentic_eval import _metrics_to_dict
-    from eval.plots import _mean_ci_on_correct
-
-    results = [
-        SampleResult(True, 100, n_steps=1),
-        SampleResult(True, 140, n_steps=1),
-        SampleResult(False, 900, n_steps=1),
-    ]
-    m = compute_metrics(results)
-    mean_from_plots, _, _ = _mean_ci_on_correct(_metrics_to_dict(m)["samples"])
-    assert mean_from_plots == m.mean_token_count_correct
-
-
 # --- thinking-rate thresholds must be pinnable to a reference run ---
 
 
@@ -171,8 +153,8 @@ def _spread():
 
 
 def test_percentile_thresholds_cannot_detect_compression():
-    # Documents the defect: halving every token count leaves both rates
-    # untouched, because the per-run percentile moves with the distribution.
+    # Halving every token count leaves both rates untouched, because the per-run
+    # percentile moves with the distribution.
     base = compute_metrics(_spread())
     half = compute_metrics(_halved(_spread()))
     assert base.overthinking_rate == half.overthinking_rate

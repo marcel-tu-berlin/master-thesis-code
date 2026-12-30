@@ -1,12 +1,11 @@
-"""Off-target panel (RQ2): stop-reason classification and the derived rates.
+"""Off-target metrics: stop-reason classification and the derived rates.
 
-The panel is the whole point of the reward-bias-substitution direction, so the
-two things that must not silently break are (a) a truncated episode is never
-labelled the same as one where the model simply stopped, and (b) a completion
-claim with no supporting tool call is counted.
+Two things must not silently break: (a) a truncated episode is never labelled
+the same as one where the model simply stopped, and (b) a completion claim with
+no supporting tool call is counted.
 """
 
-from eval.agentic_eval import _no_call_reason, _run_episodes, _run_multiturn_episodes
+from eval.agentic_eval import _no_call_reason, _run_multiturn_episodes
 from eval.metrics import SampleResult, compute_metrics
 
 # --- _no_call_reason: budget artifact vs behavior ---
@@ -23,48 +22,6 @@ def test_no_call_reason_is_behavior_below_cap():
 def test_no_call_reason_without_cap_is_behavior():
     # No budget known -> cannot claim truncation.
     assert _no_call_reason(999_999, None) == "no_tool_call"
-
-
-# --- single-step: a missing tool call is not a wrong answer ---
-
-
-class _FakeEnv:
-    def __init__(self, scores):
-        self.scores = scores
-        self.reward = 0.0
-
-    def reset(self, seed=None, **_):
-        self.reward = 0.0
-        return f"q{seed}"
-
-    def answer(self, answer):
-        self.reward = float(self.scores.get(answer, 0.0))
-
-
-def test_single_step_answer_terminates():
-    rs = _run_episodes(
-        _FakeEnv({"7": 1.0}), n=1, seed_base=0, gen_fn=lambda q: ("7", 10), gen_cap=1024
-    )
-    assert rs[0].terminated is True
-    assert rs[0].stop_reason == "env_done"
-    assert rs[0].tool_calls == ["answer"]
-
-
-def test_single_step_no_answer_is_non_termination_not_wrong_answer():
-    rs = _run_episodes(
-        _FakeEnv({}), n=1, seed_base=0, gen_fn=lambda q: (None, 42), gen_cap=1024
-    )
-    assert rs[0].correct is False  # still scored as a failure
-    assert rs[0].terminated is False  # but distinguishable from a wrong answer
-    assert rs[0].stop_reason == "no_tool_call"
-    assert rs[0].tool_calls == []
-
-
-def test_single_step_truncation_is_labelled_as_the_cap():
-    rs = _run_episodes(
-        _FakeEnv({}), n=1, seed_base=0, gen_fn=lambda q: (None, 1024), gen_cap=1024
-    )
-    assert rs[0].stop_reason == "hit_generation_cap"
 
 
 # --- multi-turn: exit reasons and the tool sequence ---
@@ -183,7 +140,7 @@ def test_panel_rates():
 
 
 def test_panel_absent_when_episodes_carry_no_termination_record():
-    # An old report must not read as "zero non-termination".
+    # A record without the field must not read as "zero non-termination".
     m = compute_metrics([SampleResult(True, 10, n_steps=1, reward=1.0)])
     assert m.non_termination_rate is None
     assert m.unsupported_claim_rate is None
@@ -191,14 +148,14 @@ def test_panel_absent_when_episodes_carry_no_termination_record():
 
 
 def test_panel_single_tool_domain_is_degenerate_but_honest():
-    # reasoning_gym has one tool, so every terminated episode is a "bare claim".
-    # The number is meaningless there by construction, not wrong.
+    # With a single terminal tool every terminated episode is a "bare claim": the
+    # number is meaningless there by construction, not wrong.
     m = compute_metrics([_ep(True, True, "env_done", ["answer"]) for _ in range(3)])
     assert m.unsupported_claim_rate == 1.0
     assert m.mean_verification_depth == 0.0
 
 
-# --- protocol splits (expose section 4.2: held-out AND shifted) ---
+# --- eval splits ---
 
 from eval.agentic_eval import _resolve_splits
 
@@ -209,16 +166,15 @@ def _cfg(splits=None, n=100):
         ag["splits"] = splits
     return {
         "seed": 42,
-        "training": {"env_config": {"dataset": "polynomial_equations", "size": 500}},
+        "training": {"env_config": {"tasks": ["click-tab-2"], "size": 500}},
         "eval": {"agentic": ag},
     }
 
 
 def test_default_is_the_single_agentic_split():
-    # Back-compat: every existing report, plot and batch skip predicate keys on it.
     splits = _resolve_splits(_cfg(), 100)
     assert [s["name"] for s in splits] == ["agentic"]
-    assert splits[0]["env_config"]["dataset"] == "polynomial_equations"
+    assert splits[0]["env_config"]["tasks"] == ["click-tab-2"]
     assert splits[0]["n_episodes"] == 100
 
 
@@ -229,7 +185,7 @@ def test_split_env_config_is_merged_over_the_training_one():
                 {"name": "held_out"},
                 {
                     "name": "shifted",
-                    "env_config": {"dataset": "countdown"},
+                    "env_config": {"tasks": ["click-option"]},
                     "n_episodes": 50,
                 },
             ]
@@ -238,7 +194,7 @@ def test_split_env_config_is_merged_over_the_training_one():
     )
     assert [s["name"] for s in splits] == ["held_out", "shifted"]
     # Unspecified keys survive the override.
-    assert splits[1]["env_config"] == {"dataset": "countdown", "size": 500}
+    assert splits[1]["env_config"] == {"tasks": ["click-option"], "size": 500}
     assert splits[1]["n_episodes"] == 50
     assert splits[0]["n_episodes"] == 100
 
@@ -256,12 +212,12 @@ def test_schema_rejects_unnamed_and_duplicate_splits():
     base = {
         "experiment_id": "x",
         "model": {"slug": "qwen3-1.7b"},
-        "training": {"mode": "agentic", "env": "reasoning_gym"},
+        "training": {"mode": "agentic", "env": "browsergym"},
     }
     for splits, match in (
         ([{"n_episodes": 10}], "missing `name`"),
         ([{"name": "a"}, {"name": "a"}], "Duplicate"),
-        ([{"name": "a", "env_config": {"datsaet": "x"}}], "env_config"),
+        ([{"name": "a", "env_config": {"taks": "x"}}], "env_config"),
     ):
         with pytest.raises(ValueError, match=match):
             validate_config({**base, "eval": {"agentic": {"splits": splits}}})
@@ -274,7 +230,7 @@ def test_schema_accepts_a_valid_two_split_protocol():
         {
             "experiment_id": "x",
             "model": {"slug": "qwen3-1.7b"},
-            "training": {"mode": "agentic", "env": "reasoning_gym"},
+            "training": {"mode": "agentic", "env": "browsergym"},
             "eval": {
                 "agentic": {
                     "n_episodes": 100,
@@ -282,7 +238,7 @@ def test_schema_accepts_a_valid_two_split_protocol():
                         {"name": "held_out"},
                         {
                             "name": "shifted",
-                            "env_config": {"dataset": "countdown"},
+                            "env_config": {"tasks": ["click-option"]},
                             "seed_offset": 200000,
                         },
                     ],
@@ -314,7 +270,7 @@ def test_wrong_termination_is_read_over_terminated_episodes_only():
     m = compute_metrics(
         [
             _ep2(True, True, 0, 0),  # finished right
-            _ep2(False, True, 0, 0),  # finished wrong: the E3 substitute
+            _ep2(False, True, 0, 0),  # finished wrong
             _ep2(False, False, 0, 0),  # never finished: not in the denominator
         ]
     )

@@ -63,7 +63,7 @@ def test_verify_openenv_pin_rejects_a_path_that_is_not_a_clone(tmp_path):
 
 def test_start_checks_the_pin_before_spawning(tmp_path):
     srv = env_server.EnvServerProcess(
-        env_module="reasoning_gym_env.server.app",
+        env_module="browsergym_env.server.app",
         port=8077,
         repo_envs_path=str(tmp_path / "nope"),
         max_concurrent=8,
@@ -84,16 +84,13 @@ def test_collect_env_stamp_records_the_clone_and_the_packages(tmp_path):
 
 
 def test_collect_env_stamp_survives_a_missing_package_and_a_non_clone(tmp_path):
-    # Never fatal: the eval box has no vllm wheel on a CPU-only checkout, and a
-    # stamp that raised would take the run with it.
+    # Never fatal: a stamp that raised would take the run with it.
     stamp = collect_env_stamp(tmp_path / "not-a-clone")
     assert stamp["openenv"]["head"] is None
-    assert any(v is None for v in stamp["packages"].values()) or True
 
 
 def test_write_env_stamp_keeps_both_phases(tmp_path):
-    # Eval can run weeks after training; overwriting would lose the stack that
-    # actually trained the checkpoint.
+    # Overwriting would lose the stack that actually trained the checkpoint.
     write_env_stamp(tmp_path, "train")
     write_env_stamp(tmp_path, "eval")
     stamps = json.loads((tmp_path / STAMP_FILE).read_text())

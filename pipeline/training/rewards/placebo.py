@@ -36,11 +36,6 @@ class WithinGroupShuffle:
     Seeded, so a placebo arm is reproducible from its frozen config. Metrics the
     composer logs are keyed by this class name, which marks the arm in the logs.
 
-    Every placebo component of a run is seeded from the same run seed and
-    called on the same batches, so an E4 placebo permutes both costs with one
-    permutation: a rollout's (length, budget) cost pair moves together and the
-    combined cost keeps its joint structure. test_placebo pins this.
-
     A resumed run continues the same shuffle stream: the first call skips the
     shuffles of the optimizer steps already taken. A shuffle's RNG use depends
     only on the list length, so this equals the uninterrupted stream exactly.

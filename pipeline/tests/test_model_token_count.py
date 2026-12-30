@@ -15,7 +15,7 @@ def test_string_completion_encodes_whole():
 def test_message_list_sums_assistant_only_skips_tool():
     c = [
         {"role": "assistant", "content": "a b"},
-        {"role": "tool", "content": "x y z w"},  # game feedback -> excluded
+        {"role": "tool", "content": "x y z w"},  # tool feedback -> excluded
         {"role": "assistant", "content": "c"},
     ]
     assert model_token_count(c, _Tok()) == 3  # 2 + 1
@@ -52,12 +52,10 @@ def test_tool_call_arguments_already_string():
 
 
 def test_counts_reasoning_content_the_chat_parser_splits_out():
-    # The real shape TRL hands a reward function, dumped from a live browsergym
-    # rollout (/workspace/completion_dump.json): transformers' chat parser puts
+    # The shape TRL hands a reward function: transformers' chat parser puts
     # Qwen3's think block in `reasoning_content` on any assistant message that
     # carries a tool call, leaving `content` empty, and only the final tool-less
-    # message keeps `<think>` inline. Counting `content` alone read 18 tokens of
-    # a 1024-token completion in e28 and made the cosine reward a near constant.
+    # message keeps `<think>` inline.
     c = [
         {
             "role": "assistant",

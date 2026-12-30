@@ -7,7 +7,7 @@ from training.env_server import EnvServerProcess, build_env_server
 
 
 class _Dom(EnvDomain):
-    server_module = "reasoning_gym_env.server.app"
+    server_module = "browsergym_env.server.app"
 
 
 class _VarDom(EnvDomain):
@@ -24,8 +24,8 @@ class _VarDom(EnvDomain):
 def _agentic_cfg(**training):
     t = {
         "mode": "agentic",
-        "env": "reasoning_gym",
-        "env_config": {"dataset": "chain_sum"},
+        "env": "browsergym",
+        "env_config": {"tasks": ["click-option"]},
     }
     t.update(training)
     return {"training": t}
@@ -33,7 +33,7 @@ def _agentic_cfg(**training):
 
 def _srv(**over):
     kwargs = dict(
-        env_module="reasoning_gym_env.server.app",
+        env_module="browsergym_env.server.app",
         port=8077,
         repo_envs_path="/workspace/OpenEnv/envs",
         max_concurrent=8,
@@ -50,7 +50,7 @@ def test_command_shape():
         "-m",
         "training.env_server",
         "--env-module",
-        "reasoning_gym_env.server.app",
+        "browsergym_env.server.app",
         "--host",
         "127.0.0.1",
         "--port",
@@ -69,9 +69,8 @@ def test_env_sets_concurrency_and_pythonpath():
 
 
 def test_start_refuses_an_occupied_port():
-    # A leftover server from another env keeps the port, the new one dies on bind,
-    # and the readiness probe then passes against the wrong server. That silently
-    # ran a whole browsergym training against a stale reasoning_gym server.
+    # A leftover server keeps the port, the new one dies on bind, and the
+    # readiness probe then passes against the wrong server.
     srv = _srv()
     srv.is_ready = lambda: True
     with pytest.raises(RuntimeError, match="already in use"):
@@ -126,10 +125,8 @@ def test_build_env_server_defaults():
         "-m",
         "training.env_server",
         "--env-module",
-        "reasoning_gym_env.server.app",
+        "browsergym_env.server.app",
     ]
-    # The shared launcher keeps the established default while honoring an
-    # explicit port for every domain.
     assert srv.port == 8000
     assert srv.repo_envs_path == "/workspace/OpenEnv/envs"
     assert srv.max_concurrent == 8  # max(8, 1*8)
@@ -141,10 +138,8 @@ def test_build_env_server_sizes_concurrency_to_generation_batch():
 
 
 def test_build_env_server_default_geometry_matches_the_trainer():
-    # The trainer defaults batch_size to 4 (grpo_runner, via the shared
-    # constants in config_schema). A server sized from a stale default of 1
-    # capped sessions at 8 while the trainer opened 32 rollout envs, and the
-    # 9th slot's first reset() died with SessionCapacityError at step 1.
+    # A server sized below the trainer's 32 rollout envs would refuse the first
+    # reset() of the slots beyond its capacity.
     srv = build_env_server(_agentic_cfg(), _Dom())
     assert srv.max_concurrent == 32  # DEFAULT_BATCH_SIZE 4 * DEFAULT_N_ROLLOUTS 8
 
@@ -169,7 +164,7 @@ def test_env_merges_server_env_vars():
     env = srv._env()
     assert env["BROWSERGYM_BENCHMARK"] == "miniwob"
     assert env["BROWSERGYM_HEADLESS"] == "true"
-    # The reasoning_gym defaults still apply alongside the merged vars.
+    # The launcher's own variables still apply alongside the merged ones.
     assert env["MAX_CONCURRENT_ENVS"] == "8"
 
 
@@ -178,8 +173,3 @@ def test_build_env_server_passes_domain_server_env():
     cfg["training"]["env_config"] = {"tasks": ["click-checkboxes"]}
     srv = build_env_server(cfg, _VarDom())
     assert srv.server_env["BROWSERGYM_TASK_NAME"] == "click-checkboxes"
-
-
-def test_build_env_server_reasoning_gym_server_env_empty():
-    srv = build_env_server(_agentic_cfg(n_rollouts=8, batch_size=1), _Dom())
-    assert srv.server_env == {}

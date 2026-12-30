@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 from eval.agentic_eval import run_agentic_eval
-from training import batch, env_server, env_stamp
+from training import env_server, env_stamp
 
 
 @pytest.fixture
@@ -27,13 +27,11 @@ def entrypoints(monkeypatch):
             LoraConfig=object,
             get_peft_model=object,
             get_peft_model_state_dict=object,
-            prepare_model_for_kbit_training=object,
             PeftModel=object,
         ),
         "transformers": SimpleNamespace(
             AutoModelForCausalLM=loader,
             AutoTokenizer=loader,
-            BitsAndBytesConfig=object,
             TrainerCallback=object,
             set_seed=lambda seed: None,
         ),
@@ -140,7 +138,6 @@ def test_training_cost_finishes_before_eval_process_replacement(
     monkeypatch.setattr(train, "build_domain", lambda cfg: domain)
     monkeypatch.setattr(train, "GRPORunner", lambda cfg: model)
     monkeypatch.setattr(train, "build_reward_components", lambda *a: [(lambda: 1, 1)])
-    monkeypatch.setattr(train, "build_composer", lambda *a: object())
     monkeypatch.setattr(train, "write_env_stamp", lambda *a: None)
     monkeypatch.setattr(
         train,
@@ -162,22 +159,6 @@ def test_training_cost_finishes_before_eval_process_replacement(
     monkeypatch.setattr(train.os, "execv", exec_eval)
     with pytest.raises(SystemExit):
         train.main()
-
-
-@pytest.mark.parametrize("force", [False, True])
-def test_batch_retries_never_add_implicit_overwrite(tmp_path, monkeypatch, force):
-    monkeypatch.chdir(tmp_path)
-    commands = []
-
-    def fail(cmd, log_path):
-        commands.append(list(cmd))
-        return 1
-
-    monkeypatch.setattr(batch, "_tee_subprocess", fail)
-    result = batch._run_train_phase("launch.yaml", "safety", False, force, 1)
-    assert result.attempts == 2
-    assert commands[0] == commands[1]
-    assert ("--overwrite" in commands[0]) is force
 
 
 @pytest.mark.parametrize("path", ["training", "evaluation", "context"])
@@ -210,7 +191,6 @@ def test_acquired_server_is_stopped_on_failure(
                 factory()
         elif path == "training":
             runner = module.GRPORunner.__new__(module.GRPORunner)
-            runner.initial_adapter_info = None
             runner.train([], None, str(tmp_path), server=server, make_factory=factory)
         else:
             monkeypatch.setattr(env_server, "build_env_server", lambda *a, **k: server)

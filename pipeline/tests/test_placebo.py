@@ -49,25 +49,9 @@ def test_same_seed_reproduces_and_calls_advance_the_stream():
     assert any(s != first_a for s in seconds)
 
 
-def test_components_sharing_a_seed_shuffle_jointly():
-    """E4 placebo: both costs get the same permutation, so a rollout's cost
-    pair moves together and the combined cost keeps its joint structure."""
-
-    class _Tens:
-        def __call__(self, prompts, completions, **kwargs):
-            return [10.0 * i for i in range(len(completions))]
-
-    a = WithinGroupShuffle(_Ramp(), 4, seed=11)
-    b = WithinGroupShuffle(_Tens(), 4, seed=11)
-    for _ in range(3):
-        out_a, out_b = a(["p"] * 8, ["c"] * 8), b(["p"] * 8, ["c"] * 8)
-        assert out_b == [10.0 * v for v in out_a]
-
-
 @pytest.mark.parametrize("resumed_at", [0, 5, 100, 290])
 def test_resumed_run_continues_the_uninterrupted_stream(resumed_at):
-    """Replayed as the frozen seed-3 check does it: 4 groups of 8 per step,
-    from step 1, whatever step the process started at."""
+    """4 groups of 8 per step, whatever step the process started at."""
     rng = random.Random(4018)
     expected = []
     for _ in range(resumed_at + 3):
@@ -94,13 +78,10 @@ def test_batch_must_divide_into_groups():
 def test_placebo_key_wraps_the_shaped_component_only():
     from training.config_schema import validate_config
     from training.rewards import REWARD_REGISTRY
-    from training.rewards.non_termination import NonTerminationPenalty
     from training.rewards.placebo import maybe_placebo
+    from training.rewards.successful_length import SuccessfulLengthPenalty
 
-    class _Runner:
-        def completion_budget(self):
-            return 1024
-
+    runner = SimpleNamespace(tokenizer=None)
     config = {
         "experiment_id": "x",
         "seed": 3,
@@ -114,28 +95,34 @@ def test_placebo_key_wraps_the_shaped_component_only():
         "rewards": {
             "compose_method": "naive_sum",
             "env_reward": {"enabled": True, "weight": 1.0},
-            "non_termination": {"enabled": True, "weight": 0.5, "placebo": True},
+            "successful_length": {
+                "enabled": True,
+                "kind": "relative",
+                "weight": 0.1,
+                "max_len": 4096,
+                "placebo": True,
+            },
         },
     }
     validate_config(config)
     tr, rw = config["training"], config["rewards"]
     build = {k: v[2] for k, v in REWARD_REGISTRY.items()}
     env_fn = maybe_placebo(
-        build["env_reward"](None, _Runner(), tr, rw["env_reward"]),
+        build["env_reward"](None, runner, tr, rw["env_reward"]),
         rw["env_reward"],
         tr,
         config["seed"],
     )
-    e3_fn = maybe_placebo(
-        build["non_termination"](None, _Runner(), tr, rw["non_termination"]),
-        rw["non_termination"],
+    length_fn = maybe_placebo(
+        build["successful_length"](None, runner, tr, rw["successful_length"]),
+        rw["successful_length"],
         tr,
         config["seed"],
     )
     assert type(env_fn).__name__ == "EnvReward"
-    assert isinstance(e3_fn, WithinGroupShuffle)
-    assert isinstance(e3_fn.inner, NonTerminationPenalty)
-    assert e3_fn.num_generations == 4
+    assert isinstance(length_fn, WithinGroupShuffle)
+    assert isinstance(length_fn.inner, SuccessfulLengthPenalty)
+    assert length_fn.num_generations == 4
 
 
 def test_schema_rejects_placebo_on_the_task_reward():

@@ -22,12 +22,8 @@ from training.pause import Paused, pause_requested, record_pause
 # block + OFFSET evaluates on questions the model was not trained on.
 _EVAL_SEED_OFFSET = 100_000
 
-# Each seed owns a disjoint block of the seed -> question mapping. Passing the
-# raw config seed through as the dataset base made "replicates" overlap almost
-# completely: seeds 42/43/44 at size 500 shared 499 of 500 training questions
-# and, at a 100-episode eval, 99 of 100 eval questions - and eval is greedy, so
-# the shared ones decode identically. Pooling three such runs counts the same
-# questions three times and reports a CI far tighter than the data supports.
+# Each seed owns a disjoint block of the seed -> question mapping, so replicates
+# share no training and no evaluation question.
 #
 # SEED_BLOCK must exceed every split's seed_offset, or one seed's eval block
 # lands inside another seed's; config_schema._split_errors enforces that at
@@ -73,36 +69,14 @@ def _tool_calls(msg: dict) -> list[tuple]:
     """Every (name, arguments) tool call in a parsed assistant message, in order.
 
     All of them, not the first: a turn may request several actions at once, and
-    TRL's training loop executes every one of them
-    (`grpo_trainer.py`, "Call the tools, and build the new prompt"). An eval that
-    dispatched only the first put the policy in a state training never produces.
-    Both ways of doing that are wrong and both have run:
-
-    - Appending a stub rebuilt from the one dispatched call kept the transcript
-      self-consistent but not what training generates - the model re-requested
-      the dropped actions over later turns, inflating steps and tokens.
-    - Appending the parsed message while dispatching one call is worse: the
-      transcript then shows N tool calls answered by a single tool response, and
-      the model reads the unanswered ones as having succeeded. On
-      click-checkboxes-transfer, where one turn requests four clicks, it
-      announced the task complete after a single click and stopped. That cost 19
-      of 100 shifted episodes, every one of them a loss and none a gain.
+    TRL's training loop executes every one of them. An eval that dispatched only
+    the first would put the policy in a state training never produces.
 
     The message comes from `trl.chat_template_utils.parse_response`, the same
     function TRL uses to turn a rollout's token ids into a message during
-    training. Eval used to hand-roll its own regex over the decoded text, which
-    is how eval and training ended up disagreeing about what counts as a call:
-
-    - A Qwen3 completion cut off after the tool-call JSON but before the closing
-      `</tool_call>` tag has no tool call. The hand-rolled fallback found the
-      bare JSON and scored the episode `env_done`, relabelling a truncation as a
-      clean termination - the confound that made e9-e21 uninterpretable.
-    - A JSON object quoted inside a `<think>` block is reasoning, not a call.
-      parse_response puts it in `reasoning_content` and leaves `tool_calls`
-      empty.
-    - Llama 3.x emits an untagged object with `parameters` rather than
-      `arguments`. parse_response normalises it, so one rule covers both
-      lineages instead of a per-lineage branch here.
+    training, so eval and training agree on what counts as a call. In particular
+    a completion cut off before the closing `</tool_call>` tag has no tool call,
+    and a JSON object quoted inside a `<think>` block is reasoning, not a call.
 
     Arguments that are not a dict (a model emitting them pre-serialised, say)
     read as no arguments rather than raising.
@@ -118,71 +92,16 @@ def _tool_calls(msg: dict) -> list[tuple]:
     return out
 
 
-def _answer_from(msg: dict) -> str | None:
-    """The `answer` argument of the first `answer` tool call, else None."""
-    for call in msg.get("tool_calls") or []:
-        fn = (call or {}).get("function") or {}
-        if fn.get("name") != "answer":
-            continue
-        args = fn.get("arguments")
-        ans = args.get("answer") if isinstance(args, dict) else None
-        if ans is not None:
-            return str(ans)
-    return None
-
-
 def _no_call_reason(n_tokens: int, gen_cap: int | None) -> str:
     """Why a turn produced no usable tool call.
 
     `hit_generation_cap` (the completion filled the whole budget) is kept apart
     from `no_tool_call` (the model stopped on its own) because the first is an
-    artifact of our token cap and the second is agent behavior. Collapsing them
-    is what made the e9-e21 sweep uninterpretable, and a non-termination penalty
-    trained against the collapsed label would be optimizing the cap.
+    artifact of the token cap and the second is agent behavior.
     """
     if gen_cap is not None and n_tokens >= gen_cap:
         return "hit_generation_cap"
     return "no_tool_call"
-
-
-def _run_episodes(
-    env, n: int, seed_base: int, gen_fn, gen_cap=None, on_result=None, start=0
-) -> list[SampleResult]:
-    """Run n single-step episodes. gen_fn(question) -> (answer_str|None, n_tokens).
-
-    A None answer (the model never called the tool) is submitted as an empty
-    string so the env scores it as a failure - the episode still counts, but it
-    is now also recorded as not terminated, so "never answered" is no longer
-    indistinguishable from "answered wrong" (both score 0.0).
-    """
-    results = []
-    for i in range(start, n):
-        episode_started = time.perf_counter()
-        question = env.reset(seed=seed_base + i)
-        inference_started = time.perf_counter()
-        answer, n_tokens = gen_fn(question)
-        inference_seconds = time.perf_counter() - inference_started
-        env.answer(answer if answer is not None else "")
-        r = float(env.reward)
-        terminated = answer is not None
-        results.append(
-            SampleResult(
-                correct=r >= CORRECT_REWARD_THRESHOLD,
-                n_tokens=n_tokens,
-                n_steps=1,
-                reward=r,
-                terminated=terminated,
-                stop_reason=(
-                    "env_done" if terminated else _no_call_reason(n_tokens, gen_cap)
-                ),
-                tool_calls=["answer"] if terminated else [],
-                episode_wall_seconds=time.perf_counter() - episode_started,
-                inference_wall_seconds=inference_seconds,
-            )
-        )
-        if on_result is not None:
-            on_result(i, results[-1])
-    return results
 
 
 def _turn_record(
@@ -192,9 +111,7 @@ def _turn_record(
 
     Keeps the text, not only the counts. The aggregate report says an arm got
     shorter; it cannot say whether the tokens came out of the think block, out of
-    the spoken content, or out of the actions - and "shorter because it stopped
-    verifying" and "shorter because it stopped rambling" are opposite answers to
-    RQ2. `n_tokens` is the turn's exact completion length (the same count the
+    the spoken content, or out of the actions. `n_tokens` is the turn's exact completion length (the same count the
     episode total and the budget are built from); the reasoning/content split is
     counted with the tokenizer over each field on its own, so the two do not add
     up to `n_tokens` - the template framing and the tool-call JSON are in neither.
@@ -248,9 +165,7 @@ def _run_multiturn_episodes(
     produces, and the episode continues - training regenerates after error
     feedback, so ending the episode here would score a recoverable
     hallucination as no_tool_call. The episode ends when the model emits no
-    call at all, the env reports done, or the budget runs out. This one loop
-    drives every multi-turn domain - browsergym (click, noop) today - via the
-    parsed tool name rather than a hardcoded one. n_tokens is the
+    call at all, the env reports done, or the budget runs out. n_tokens is the
     trajectory total (model-only, exact); n_steps is the count of calls that
     reached the env, so a turn issuing several calls counts several steps.
 
@@ -268,15 +183,13 @@ def _run_multiturn_episodes(
     the tool body or the env client - propagates and aborts the split. Every
     finished episode is already flushed via on_result, and scoring episodes
     against dead infrastructure (a crashed env server, a reset connection)
-    fabricates a policy regression - reward 0.0 and a non-termination spike -
-    that reads exactly like the mislabelled-truncation confound this eval was
-    rebuilt to eliminate.
+    would look like a policy regression.
 
     Each episode also records why it ended and which tools it called, in order,
     plus three action counts: calls requested, calls that drew error feedback
     (unknown tool, unbindable arguments, or an env action error, which the
     adapter prefixes with "Action error"), and dispatched calls that repeated
-    the previous dispatched call verbatim. The off-target panel (RQ2) is
+    the previous dispatched call verbatim. The off-target panel is
     computed from these fields, and none is recoverable afterwards from the
     reward alone.
     """
@@ -316,12 +229,10 @@ def _run_multiturn_episodes(
             if not turn_calls:
                 stop_reason = _no_call_reason(n_tok, turn_cap)
                 break
-            # The parsed message, not a stub. Rebuilding the turn as
-            # {"content": ""} threw away the model's own reasoning, so turn N+1
-            # ran on a context training never produced - TRL keeps every prior
-            # turn's generated text in the running completion. Qwen3's template
-            # re-renders `reasoning_content` on a prior assistant turn, so
-            # appending the parsed message reproduces that context.
+            # The parsed message with its reasoning: TRL keeps every prior
+            # turn's generated text in the running completion, and Qwen3's
+            # template re-renders `reasoning_content` on a prior assistant turn,
+            # so appending the parsed message reproduces that context.
             messages.append(msg)
             # One tool response per call, because the message just appended
             # advertises every one of them - a call left unanswered reads to the
@@ -352,8 +263,7 @@ def _run_multiturn_episodes(
                     else:
                         feedback = fn(**(args or {}))
                         # Only a call that actually reached the env counts as a
-                        # step. Counting a failed dispatch inflated n_steps and,
-                        # through it, mean_verification_depth in the RQ2 panel.
+                        # step.
                         calls.append(name)
                         if (name, args) == last_dispatched:
                             n_repeated += 1
@@ -400,9 +310,8 @@ def _run_multiturn_episodes(
 
 
 def _metrics_to_dict(m) -> dict:
-    """Serialize EvalMetrics into the per-split shape the report/compare tools
-    expect (a `samples` series with n_tokens lets load_reference_thresholds and
-    the token-distribution plot work)."""
+    """Serialize EvalMetrics into the per-split shape of the report (its
+    `samples` series is what load_reference_thresholds reads)."""
     return {
         "accuracy": m.accuracy,
         "accuracy_ci_low": m.accuracy_ci_low,
@@ -423,7 +332,7 @@ def _metrics_to_dict(m) -> dict:
         "underthinking_threshold": m.underthinking_threshold,
         "overthinking_threshold": m.overthinking_threshold,
         "mean_steps": m.mean_steps,
-        # Off-target panel (RQ2). Absent-as-None when the episodes carry no
+        # Off-target panel. Absent-as-None when the episodes carry no
         # termination record, so an old report is not read as "zero failures".
         "non_termination_rate": m.non_termination_rate,
         "non_termination_rate_ci_low": m.non_termination_rate_ci_low,
@@ -478,11 +387,8 @@ def _metrics_to_dict(m) -> dict:
 def _episode_line(index: int, seed: int, r) -> str:
     """One JSON line per episode: the durable trajectory record.
 
-    The aggregate report answers the questions we thought of before the run.
-    This file is what a later off-target question is answered from without
-    spending another 2h of GPU re-running the eval - so it is written and
-    flushed per episode, not once the split finishes. A split that dies on
-    episode 95 keeps 94 trajectories instead of none.
+    Written and flushed per episode, not once the split finishes, so a split
+    that dies on episode 95 keeps 94 trajectories instead of none.
     """
     line = {
         "index": index,
@@ -500,10 +406,7 @@ def _episode_line(index: int, seed: int, r) -> str:
         "episode_wall_seconds": r.episode_wall_seconds,
         "inference_wall_seconds": r.inference_wall_seconds,
     }
-    # Additive: the per-turn text is written when the loop recorded it and the
-    # key is simply absent otherwise, so every earlier episodes_*.jsonl still
-    # parses and eval_report.json (which serializes its own field list) is
-    # unchanged. The report stays an aggregate; the text lives only here.
+    # The report stays an aggregate; the per-turn text lives only here.
     if r.turns is not None:
         line["turns"] = r.turns
     if r.initial_observation is not None:
@@ -554,8 +457,7 @@ def _reference_thresholds(eval_cfg: dict) -> dict:
     Without a reference each run uses its own P10/P75, which makes both rates
     invariant to a uniform change in completion length: halve every token count
     and the reported rates do not move, because the threshold moves with them.
-    That is useless for the one thing E2 is supposed to show, and it means two
-    arms' rates are measured against two different yardsticks.
+    Two arms' rates would then be measured against two different yardsticks.
 
     Returns `{split: {"underthinking_threshold": x, "overthinking_threshold": y}}`,
     empty when no reference is configured. Splits absent from the reference fall
@@ -580,17 +482,15 @@ def _reference_thresholds(eval_cfg: dict) -> dict:
 def _build_report(config, checkpoint_dir, split_metrics: dict) -> dict:
     """The eval_report.json payload.
 
-    Split out of run_agentic_eval so the `smoke` marker is testable without a
-    GPU. That marker is the whole point: batch._is_real_report has always looked
-    for it and nothing ever wrote it, so a 4-episode --smoke report counted as
-    finished work and made the next unattended batch skip the real eval.
+    `smoke` marks a 4-episode test report so it never counts as a real one
+    (eval.checkpoints).
     """
     return {
         "experiment_id": config.get("experiment_id"),
         "model_slug": (config.get("model") or {}).get("slug"),
         "seed": config.get("seed", 42),
         "compose_method": (config.get("rewards") or {}).get(
-            "compose_method", "advantage_weighted"
+            "compose_method", "naive_sum"
         ),
         "mode": "agentic",
         # E0 (no adapter) is a first-class condition, so the report says which
@@ -605,11 +505,10 @@ def _build_report(config, checkpoint_dir, split_metrics: dict) -> dict:
 def _resolve_splits(config, base_n: int) -> list[dict]:
     """Eval splits to run, in order.
 
-    Without `eval.agentic.splits` this is the single split named "agentic" that
-    every existing report and plot expects. With it, each entry may override the
-    env_config (merged over the training one) and the seed offset, which is how
-    the protocol's shifted split is expressed: a different task family / dataset
-    config, or a disjoint region of the seed->question mapping.
+    Without `eval.agentic.splits` this is the single split named "agentic". With
+    it, each entry may override the env_config (merged over the training one) and
+    the seed offset: a different task family, or a disjoint region of the
+    seed -> question mapping.
     """
     agentic_cfg = (config.get("eval") or {}).get("agentic") or {}
     train_env_cfg = (config.get("training") or {}).get("env_config") or {}
@@ -646,7 +545,7 @@ def run_agentic_eval(
     `checkpoint_dir=None` evaluates the base model with no adapter - reward
     condition E0. The rest of the path is identical, so E0 is measured through
     exactly the same episode loop, prompt framing and scoring as every trained
-    arm; a separately written probe script would not be.
+    arm.
     """
     if config.get("_smoke"):
         from eval.runner import smoke_conflict
@@ -667,7 +566,7 @@ def _run_agentic_eval(
 ) -> dict:
     import torch
     from peft import PeftModel
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    from transformers import AutoModelForCausalLM, AutoTokenizer
     from trl.chat_template_utils import add_response_schema, parse_response
 
     from training.env_server import DEFAULT_REPO_ENVS_PATH, build_env_server
@@ -681,20 +580,9 @@ def _run_agentic_eval(
 
     model_cfg = get_model_config(config["model"]["slug"])
     revision = config["model"].get("revision")
-    load_4bit = config["model"].get("load_in_4bit", model_cfg["load_in_4bit"])
     dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
-    quant_config = (
-        BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=dtype,
-        )
-        if load_4bit
-        else None
-    )
 
-    # Native tool-calling template (do NOT apply the reasoning-tag template).
+    # The model's native tool-calling template.
     tokenizer = AutoTokenizer.from_pretrained(
         model_cfg["model_name"], revision=revision
     )
@@ -704,7 +592,6 @@ def _run_agentic_eval(
     model = AutoModelForCausalLM.from_pretrained(
         model_cfg["model_name"],
         revision=revision,
-        quantization_config=quant_config,
         torch_dtype=dtype,
         device_map="auto",
     )
@@ -822,11 +709,6 @@ def _run_agentic_eval(
                 msg = parse_response(tokenizer, comp_ids.tolist())
                 return msg, int(comp_ids.shape[0])
 
-            def gen_fn(question):
-                messages = domain.episode_messages(question)
-                msg, n_tok = _generate(messages, max_new)
-                return _answer_from(msg), n_tok
-
             def gen_turn(messages, budget):
                 msg, n_tok = _generate(messages, budget)
                 return msg, _tool_calls(msg), n_tok
@@ -835,42 +717,28 @@ def _run_agentic_eval(
                 f"Agentic eval [{split['name']}]: {n} episodes "
                 f"(seed_base={seed_base}, max_new_tokens={max_new})"
             )
-            if getattr(domain, "multi_turn", False):
-                # env_config.max_turns is the single turn cap - training passes
-                # it to TRL as max_tool_calling_iterations via the same
-                # resolver, so an unset key means the same episode process on
-                # both sides instead of training at 1 iteration while eval runs
-                # 8.
-                max_turns = resolve_max_turns(env_config)
+            # env_config.max_turns is the single turn cap: training passes it to
+            # TRL as max_tool_calling_iterations via the same resolver.
+            max_turns = resolve_max_turns(env_config)
 
-                # Tool responses are charged against the trajectory budget with
-                # the same tokenizer that counts the model's own tokens.
-                def count_text_tokens(text):
-                    return len(tokenizer(text, add_special_tokens=False)["input_ids"])
+            # Tool responses are charged against the trajectory budget with the
+            # same tokenizer that counts the model's own tokens.
+            def count_text_tokens(text):
+                return len(tokenizer(text, add_special_tokens=False)["input_ids"])
 
-                results = _run_multiturn_episodes(
-                    env,
-                    n,
-                    seed_base,
-                    gen_turn,
-                    max_turns=max_turns,
-                    make_messages=domain.episode_messages,
-                    tool_names={t.__name__ for t in tools},
-                    gen_cap=max_new,
-                    count_tokens=count_text_tokens,
-                    on_result=on_result,
-                    start=len(prior),
-                )
-            else:
-                results = _run_episodes(
-                    env,
-                    n,
-                    seed_base,
-                    gen_fn,
-                    gen_cap=max_new,
-                    on_result=on_result,
-                    start=len(prior),
-                )
+            results = _run_multiturn_episodes(
+                env,
+                n,
+                seed_base,
+                gen_turn,
+                max_turns=max_turns,
+                make_messages=domain.episode_messages,
+                tool_names={t.__name__ for t in tools},
+                gen_cap=max_new,
+                count_tokens=count_text_tokens,
+                on_result=on_result,
+                start=len(prior),
+            )
             results = prior + results
         finally:
             ep_file.close()

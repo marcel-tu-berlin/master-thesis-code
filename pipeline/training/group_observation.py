@@ -1,4 +1,4 @@
-"""Observe fixed pilot batches without changing rewards or invoking generation.
+"""Observe fixed training batches without changing rewards or invoking generation.
 
 The synchronous reward caller owns each observer and its recorded-step set.
 Input/group mismatches, incomplete observation and existing output fail loudly.
@@ -16,7 +16,7 @@ LATE_UPDATES = 10
 
 
 class GroupObservation:
-    """Save the first batch, thirds, and last ten updates of a declared pilot."""
+    """Save the first batch, thirds, and last ten updates of a run."""
 
     def __init__(self, run_dir, config, domain, runner, resume_step=None) -> None:
         training = config["training"]

@@ -17,13 +17,7 @@ from training.config_schema import (
 # frames the setting. reset() appends the goal and the page after this lead-in
 # (TRL appends to the last user message).
 #
-# It explains the interface and stops there. An earlier version ended "Most tasks
-# need a selection followed by clicking Submit", which states the solution to
-# both original training families outright. Removing it is the fair measurement,
-# not a fix: on paired seeds it changed nothing (click-option 1.00 -> 1.00,
-# click-checkboxes 0.95 -> 1.00). What actually inflated base accuracy was the
-# adapter exposing two tools where the first probe used five. See
-# runs/browsergym_difficulty_correction.md.
+# It explains the interface and gives no hint about how a task is solved.
 _LEAD_IN = (
     "You are controlling a web page. Read the goal and page observation. "
     "Element ids are the numbers in square brackets or HTML bid attributes. "
@@ -36,30 +30,13 @@ _LEAD_IN = (
 class BrowserGymDomain(EnvDomain):
     """MiniWoB web tasks served through OpenEnv's browsergym env.
 
-    Selected over finqa by the feasibility probe
-    (`pipeline/runs/browsergym_feasibility_findings.md`). The two properties that
-    decided it, neither of which finqa had:
-
-    1. Difficulty is selectable. MiniWoB spans saturated (click-test 1.00) to
-       unreachable (click-tab-2 0.00) for Qwen3-1.7B, so a task set can be chosen
-       inside the 40-80% band where GRPO gets within-group variance and the E1
-       baseline has headroom. finqa was fixed at 1% with no dial.
-    2. Task performance and the off-target axis can be decoupled. The default set
-       mixes click-option (0.50 success, headroom) with click-checkboxes (0.35
-       success against 0.50 termination, so the axes separate). On a set where
-       every terminated episode is correct, a non-termination penalty would be
-       indistinguishable from a task reward and RQ2 would have nothing to measure.
-
     Multi-turn: the model clicks its way through a page across several turns, so
-    the efficiency reward counts assistant tokens across all turns, excluding the
-    page observations the env injects between them. The dominant base-model
-    failure is `no_tool_call` - stopping without acting - which is premature
-    stopping measured directly rather than inferred.
+    the length cost counts assistant tokens across all turns, excluding the page
+    observations the env injects between them.
     """
 
     # The shared launcher serves <server_module>:app from the pinned OpenEnv tree.
     server_module = "domains.browsergym.server"
-    multi_turn = True
 
     def make_env_factory(self, base_url, env_config=None, client_factory=None):
         env_config = dict(env_config or {})
@@ -118,10 +95,9 @@ class BrowserGymDomain(EnvDomain):
         # No turn-cap var here on purpose. browsergym has no server-side step cap,
         # so `max_turns` is enforced client-side only - by TRL's
         # max_tool_calling_iterations in training and by the eval loop's turn
-        # budget. Both read the same `max_turns` key, so the two agree; there is
-        # simply no third place for them to disagree with.
+        # budget. Both read the same `max_turns` key, so the two agree.
         # EnvServerProcess serves this pinned app through the shared entry point,
-        # which binds training.env_server.port for both supported domains.
+        # which binds training.env_server.port.
         cfg = dict(env_config or {})
         tasks = cfg.get("tasks") or ["click-option", "click-checkboxes"]
         env = {

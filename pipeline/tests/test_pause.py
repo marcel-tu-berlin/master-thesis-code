@@ -1,6 +1,7 @@
 """Pause and continue (training.pause): boundaries, resume points, eval prefix."""
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -12,9 +13,7 @@ from eval.agentic_eval import (
     _run_multiturn_episodes,
 )
 from eval.metrics import SampleResult
-from training import batch
 from training.pause import (
-    PAUSE_EXIT_CODE,
     Paused,
     checkpoint_global_step,
     latest_checkpoint,
@@ -22,6 +21,8 @@ from training.pause import (
     refuse_if_paused,
     resume_point,
 )
+
+CONFIG = Path(__file__).resolve().parents[1] / "configs" / "e1.yaml"
 
 
 def _checkpoint(run_dir, step, state=True):
@@ -64,19 +65,14 @@ def test_pause_file_refuses_a_phase_before_it_starts(tmp_path):
 
 
 def test_group_observation_keeps_records_through_the_checkpoint(tmp_path):
-    from pathlib import Path
-
     from training.group_observation import GroupObservation
 
-    def config():
-        readiness = "tests/fixtures/g4-e1.yaml"
-        return yaml.safe_load(Path(readiness).read_text())
-
+    config = yaml.safe_load(CONFIG.read_text())
     path = tmp_path / "group_observations.jsonl"
     lines = [json.dumps({"optimizer_step": s, "records": []}) for s in (1, 100, 290)]
     path.write_text("\n".join(lines) + '\n{"torn')
     runner = SimpleNamespace(tokenizer=None, completion_budget=lambda: 4096)
-    observer = GroupObservation(tmp_path, config(), None, runner, resume_step=200)
+    observer = GroupObservation(tmp_path, config, None, runner, resume_step=200)
     assert observer.recorded == {1, 100}
     assert path.read_text().splitlines() == lines[:2]
 
@@ -161,32 +157,6 @@ def test_foreign_episode_file_is_refused(tmp_path):
     _episodes(_Env(), path, 2, 1000)
     with pytest.raises(ValueError, match="does not continue"):
         _load_finished_episodes(str(path), 2, 5000)
-
-
-def test_batch_stops_on_pause_without_retry(tmp_path, monkeypatch):
-    calls = []
-
-    def run(cmd, log_path):
-        calls.append(cmd)
-        return PAUSE_EXIT_CODE
-
-    monkeypatch.setattr(batch, "_tee_subprocess", run)
-    status, attempts, _ = batch._run_phase(["x"], str(tmp_path / "log"), retries=3)
-    assert (status, attempts) == (batch.STATUS_PAUSED, 1)
-
-
-def test_batch_train_resumes_an_existing_run(tmp_path, monkeypatch):
-    commands = []
-    monkeypatch.setattr(batch, "_runs_root", lambda: str(tmp_path))
-    monkeypatch.setattr(
-        batch, "_run_phase", lambda cmd, log, r: (commands.append(cmd), ("ok", 1, 0))[1]
-    )
-    batch._run_train_phase("c.yaml", "exp", smoke=False, force=False, retries=0)
-    (tmp_path / "exp").mkdir(exist_ok=True)
-    (tmp_path / "exp" / "config.yaml").write_text("{}")
-    batch._run_train_phase("c.yaml", "exp", smoke=False, force=False, retries=0)
-    assert "--resume" not in commands[0]
-    assert "--resume" in commands[1]
 
 
 def test_rolling_checkpoints_keep_only_the_newest_and_the_planned(tmp_path):

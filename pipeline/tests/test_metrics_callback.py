@@ -1,17 +1,12 @@
-"""Regression test for the per-component reward metrics callback.
+"""The per-component reward metrics must reach train_log.json.
 
-The bug: transformers.Trainer.log() appends the log entry to state.log_history
-*before* invoking callbacks' on_log (trainer.py: `log_history.append(output)`
-then `callback_handler.on_log`). _ComponentMetricsCallback merged the composer's
-per-component metrics into the `logs` dict inside on_log - too late, the
-persisted entry was already a copy. So reward/<name>/raw_mean never reached
-train_log.json (only TRL-native keys did) and the cosine gradient was invisible
-in the training curves. The fix updates state.log_history[-1] in place.
+transformers.Trainer.log() appends the log entry to state.log_history *before*
+invoking callbacks' on_log, so merging the composer's metrics into `logs` alone
+is too late: the persisted entry is already a copy. _ComponentMetricsCallback
+therefore updates state.log_history[-1] in place.
 
-These tests replay the exact HF ordering against the real callback with a stub
-composer (no torch/trl needed beyond the import guard), so they fail on the old
-code and pass on the fix. They skip where the training stack is absent (CPU
-.venv-test) and run on the GPU box where transformers/trl/peft exist.
+These tests replay the exact Trainer ordering against the real callback with a
+stub composer. They skip where the training stack is not installed.
 """
 
 import pytest
@@ -52,14 +47,17 @@ def test_component_metrics_reach_log_history():
     # The persisted entry (what _save_train_log dumps to train_log.json) must
     # carry the per-component keys, not just the live `logs` dict.
     composer = _StubComposer(
-        {"reward/EnvReward/raw_mean": 0.7, "reward/CosineLengthReward/raw_mean": -0.2}
+        {
+            "reward/EnvReward/raw_mean": 0.7,
+            "reward/SuccessfulLengthPenalty/raw_mean": -0.2,
+        }
     )
     state = _FakeState()
     logs = {"reward": 0.5, "kl": 0.01}
     _replay_log(state, logs, _ComponentMetricsCallback(composer))
     entry = state.log_history[-1]
     assert entry.get("reward/EnvReward/raw_mean") == 0.7
-    assert entry.get("reward/CosineLengthReward/raw_mean") == -0.2
+    assert entry.get("reward/SuccessfulLengthPenalty/raw_mean") == -0.2
 
 
 def test_live_logs_updated_and_drained_once():

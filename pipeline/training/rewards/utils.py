@@ -4,9 +4,9 @@ import json
 def model_token_count(completion, tokenizer) -> int:
     """Count the model's own (assistant) tokens in a completion.
 
-    TRL hands reward functions the full multi-turn stream, with the game/tool
-    feedback it injects between turns interleaved as `role == "tool"` messages.
-    The efficiency reward must measure the model's output, not that feedback, so:
+    TRL hands reward functions the full multi-turn stream, with the tool feedback
+    it injects between turns interleaved as `role == "tool"` messages. The length
+    cost must measure the model's output, not that feedback, so:
 
     - a string completion (single-turn plain text) is encoded whole;
     - a message-list completion sums only `role == "assistant"` content, plus the
@@ -18,9 +18,7 @@ def model_token_count(completion, tokenizer) -> int:
     transformers' chat parser splits a Qwen3 response so that the think block
     lands in `reasoning_content` on any assistant message carrying a tool call,
     leaving `content` empty; only the final tool-less message keeps its `<think>`
-    inline. Counting `content` alone measured 18 tokens of a 1024-token
-    completion in e28 - about 2% - which made the cosine length reward a near
-    constant. See LAB_NOTES.md.
+    inline.
 
     Re-encoding assistant content is a documented approximation of the exact
     generated-token count (chat-template framing differs slightly); it counts the

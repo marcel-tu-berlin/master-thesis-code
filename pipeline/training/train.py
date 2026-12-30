@@ -7,7 +7,7 @@ import time
 # Set the GPU before importing Transformers, TRL, or vLLM. Those imports can
 # initialize CUDA, after which changing visibility is too late.
 if __name__ == "__main__":
-    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "1")
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0")
 
 import numpy as np
 import yaml
@@ -19,12 +19,10 @@ from transformers import TrainerCallback, set_seed
 
 from domains import build_domain
 from eval.agentic_eval import seed_block
-from training.batch import mark_smoke_checkpoint
+from eval.checkpoints import mark_smoke_checkpoint
 from training.config_schema import (
-    DEFAULT_N_ROLLOUTS,
     resolve_checkpoint_steps,
     validate_config,
-    warn_inert_scalars,
 )
 from training.cost import measure_phase
 from training.env_server import build_env_server
@@ -41,7 +39,7 @@ from training.pause import (
     resume_point,
 )
 from training.rewards import REWARD_REGISTRY
-from training.rewards.compose import build_composer
+from training.rewards.compose import NaiveSumComposer
 from training.rewards.placebo import maybe_placebo
 
 
@@ -49,13 +47,13 @@ class _ComponentMetricsCallback(TrainerCallback):
     """Drain the composer's per-component reward metrics into the trainer log.
 
     TRL only sees one composed reward function, so it logs a single
-    rewards/<composer>/{mean,std}; the individual env/length/entropy
+    rewards/<composer>/{mean,std}; the individual task and length
     contributions are invisible. transformers.Trainer.log() appends the log
     entry to state.log_history BEFORE calling on_log, so updating `logs` alone
-    is too late — the persisted entry is already a copy. We update that
+    is too late: the persisted entry is already a copy. We update that
     just-appended entry in place (state.log_history[-1]) so the metrics land in
     train_log.json next to reward/kl/loss, and also update `logs` for any live
-    logger (wandb/trackio). Purely observational: it never touches the composed
+    logger. Purely observational: it never touches the composed
     reward or the advantage math.
     """
 
@@ -63,8 +61,6 @@ class _ComponentMetricsCallback(TrainerCallback):
         self.composer = composer
 
     def on_log(self, args, state, control, logs=None, **kwargs):
-        if not hasattr(self.composer, "pop_step_metrics"):
-            return
         metrics = self.composer.pop_step_metrics()
         if not metrics:
             return
@@ -85,11 +81,6 @@ def build_reward_components(config: dict, domain, runner: GRPORunner) -> list:
     """Build (reward_fn, weight) pairs from config using REWARD_REGISTRY."""
     rewards_cfg = config.get("rewards", {}) or {}
     training_cfg = config.get("training", {}) or {}
-
-    method = rewards_cfg.get("compose_method", "advantage_weighted")
-    scale_rewards = str(training_cfg.get("scale_rewards", "group"))
-    for w in warn_inert_scalars(rewards_cfg, method, scale_rewards):
-        print(f"⚠  {w}")
 
     components = []
 
@@ -120,22 +111,14 @@ def apply_smoke_overrides(config: dict) -> dict:
     checkpoint_steps = resolve_checkpoint_steps(config, smoke=True)
     config.setdefault("model", {})
     config.setdefault("training", {})
-    # Pick a smoke context that clears the env's prompt but fits the L4. A 512 cap
-    # rejected finqa's ~700-token tool-rich prompt outright; the full 4096 OOMs the
-    # policy-grad backward under vLLM colocate. 2048 holds the prompt plus a few
-    # turns and leaves room for the step. (Don't go below the config when it is
-    # already smaller, e.g. a 1024-context model.)
+    # 2048 holds the prompt plus a few turns and leaves room for the step.
     seq = min(int(config["model"].get("max_seq_length", 2048) or 2048), 2048)
     config["model"]["max_seq_length"] = seq
     # Under colocate the backward competes with vLLM's KV pool for the 24 GB, so
-    # give training headroom in smoke (0.6 util OOMs a full agentic rollout here).
-    # Set before --vllm's setdefault so this wins. Not under sleep mode: there
-    # the engine releases its pool during the backward, and a smoke of that
-    # knob has to run the share the config asks for.
-    if not config["model"].get("vllm_enable_sleep_mode"):
-        config["model"]["gpu_memory_utilization"] = min(
-            float(config["model"].get("gpu_memory_utilization", 0.45) or 0.45), 0.45
-        )
+    # give training headroom in smoke.
+    config["model"]["gpu_memory_utilization"] = min(
+        float(config["model"].get("gpu_memory_utilization", 0.45) or 0.45), 0.45
+    )
     # Safety: the completion budget is max_seq - max_prompt_length, so keep the
     # prompt cap at half the context (a config with max_prompt_length == max_seq
     # would otherwise leave zero room to generate).
@@ -153,7 +136,7 @@ def apply_smoke_overrides(config: dict) -> dict:
     config["eval"]["max_new_tokens"] = 256
     config["_smoke"] = True
     print(
-        f"⚠  Smoke mode: max_steps=3, n_rollouts=2, max_seq_length={seq} (<=2048), "
+        f"Smoke mode: max_steps=3, n_rollouts=2, max_seq_length={seq} (<=2048), "
         f"gpu_memory_utilization={config['model']['gpu_memory_utilization']}, "
         f"max_prompt_length={config['training']['max_prompt_length']}, eval=4/split"
     )
@@ -167,17 +150,12 @@ def main() -> None:
     parser.add_argument(
         "--smoke",
         action="store_true",
-        help="Override config for fast smoke test (3 steps, 2 rollouts, 512 seq)",
+        help="Override config for fast smoke test (3 steps, 2 rollouts, 2048 seq)",
     )
     parser.add_argument(
         "--overwrite",
         action="store_true",
         help="Allow overwriting an existing run directory",
-    )
-    parser.add_argument(
-        "--vllm",
-        action="store_true",
-        help="Route GRPO rollouts through vLLM fast inference",
     )
     parser.add_argument(
         "--resume",
@@ -211,11 +189,6 @@ def main() -> None:
     config = load_config(args.config)
     if args.smoke:
         apply_smoke_overrides(config)
-    if args.vllm:
-        config.setdefault("model", {})
-        config["model"]["use_vllm"] = True
-        config["model"].setdefault("gpu_memory_utilization", 0.6)
-        print("⚠  vLLM fast inference ON (--vllm): gpu_memory_utilization=0.6")
     validate_config(config)
     checkpoint_steps = resolve_checkpoint_steps(config)
     if checkpoint_steps:
@@ -227,14 +200,12 @@ def main() -> None:
 
     exp_id = config["experiment_id"]
     run_dir = os.path.join("runs", exp_id)
-    # Refuse to clobber an existing run unless --overwrite is given. Without
-    # this guard, a re-invocation with the same experiment_id silently
-    # overwrites the prior frozen config and (later) trampling checkpoints.
+    # Refuse to clobber an existing run unless --overwrite is given.
     existing_final = os.path.join(run_dir, "checkpoint-final")
     frozen_path = os.path.join(run_dir, "config.yaml")
     # Persist config alongside run artifacts. Strip the runtime-only `_smoke`
     # marker so re-running eval against the frozen config does not silently
-    # cap each split to 10 samples.
+    # cap each split to the smoke size.
     frozen = {k: v for k, v in config.items() if k != "_smoke"}
     resume_checkpoint = None
     if args.resume:
@@ -254,33 +225,17 @@ def main() -> None:
         with open(frozen_path, "w" if args.overwrite else "x") as f:
             yaml.dump(frozen, f)
 
-    model_config = config.get("model") or {}
-    server_gpu = (
-        model_config.get("vllm_server_gpu")
-        if model_config.get("vllm_mode") == "server"
-        else None
-    )
-    with measure_phase(
-        run_dir,
-        "train",
-        external_gpus=[server_gpu] if server_gpu is not None else None,
-    ):
+    with measure_phase(run_dir, "train"):
         domain = build_domain(config)
         runner = GRPORunner(config)
 
-        # Build composed reward function (shared by both modes; the enabled set
-        # differs per config — agentic configs enable env_reward + token_length).
         components = build_reward_components(config, domain, runner)
         if not components:
             raise ValueError(
                 "No reward components enabled. Check config rewards section."
             )
 
-        method = config.get("rewards", {}).get("compose_method", "advantage_weighted")
-        # The composer z-scores per GRPO group, cut positionally in blocks of
-        # num_generations - the same resolution grpo_runner hands TRL.
-        n_rollouts = int(config["training"].get("n_rollouts", DEFAULT_N_ROLLOUTS))
-        reward_fn = build_composer(components, method, n_rollouts)
+        reward_fn = NaiveSumComposer(components)
         trainer_reward_fn = reward_fn
         readiness_recorder = None
         if args.readiness_capture:
@@ -319,37 +274,30 @@ def main() -> None:
             trainer_reward_fn = group_observation.wrap_reward(trainer_reward_fn)
 
         # The callback holds the same composer instance passed as the reward fn, so
-        # it drains the very buffer the trainer's reward calls populate (T2.1).
-        callbacks: list[TrainerCallback] = (
-            [_ComponentMetricsCallback(reward_fn)]
-            if hasattr(reward_fn, "pop_step_metrics")
-            else []
-        )
+        # it drains the very buffer the trainer's reward calls populate.
+        callbacks: list[TrainerCallback] = [_ComponentMetricsCallback(reward_fn)]
         pause_callback = make_pause_callback(run_dir)
         callbacks.append(pause_callback)
         if resume_checkpoint is not None:
             print(f"Resuming from {resume_checkpoint}")
 
-        print(f"Experiment: {exp_id}  (agentic)")
+        print(f"Experiment: {exp_id}")
         print(f"Reward components: {[type(fn).__name__ for fn, _ in components]}")
-        print(f"Compose method: {method}")
 
         checkpoint_dir = os.path.join(run_dir, "checkpoint-final")
 
-        # Native tool-calling template (NOT a reasoning-tag one). Each seed-row is a
-        # distinct reasoning_gym question; the runner owns the env-server subprocess
-        # and builds the TRL environment_factory against its base_url.
+        # Each seed row is one distinct task instance; the runner owns the
+        # env-server subprocess and builds the TRL environment_factory against its
+        # base_url.
         env_config = config["training"].get("env_config", {}) or {}
         n_prompts = int(env_config.get("size", 500))
-        # Each seed trains on its own block of the seed -> question mapping. Passing
-        # the raw seed through made --seeds 42 43 44 share 499 of 500 questions.
+        # Each seed trains on its own block of the seed -> question mapping.
         dataset = domain.build_seed_dataset(
             env_config, n=n_prompts, seed_base=seed_block(seed)
         )
         server = build_env_server(config, domain, python=sys.executable)
-        # The frozen config records what the run asked for; this records what the box
-        # actually had installed while it trained. A hand-installed package between
-        # two arms is otherwise invisible.
+        # The frozen config records what the run asked for; this records what was
+        # installed while it trained.
         write_env_stamp(run_dir, "train", server.repo_envs_path)
 
         def make_factory(base_url):
@@ -364,7 +312,7 @@ def main() -> None:
                 dataset,
                 trainer_reward_fn,
                 output_dir=run_dir,
-                callbacks=callbacks or None,
+                callbacks=callbacks,
                 server=server,
                 make_factory=make_factory,
                 readiness_recorder=readiness_recorder,
@@ -415,5 +363,5 @@ if __name__ == "__main__":
     try:
         main()
     except Paused as exc:
-        print(f"⏸  {exc}", flush=True)
+        print(f"{exc}", flush=True)
         sys.exit(PAUSE_EXIT_CODE)

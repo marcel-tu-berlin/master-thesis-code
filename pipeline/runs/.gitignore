@@ -1,5 +1,3 @@
 *
 !.gitignore
 !README.md
-# Write-ups are the durable record; checkpoints and eval reports stay out.
-!*_findings.md

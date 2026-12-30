@@ -1,7 +1,6 @@
 # Shared batch-geometry defaults. grpo_runner (the trainer's geometry) and
-# env_server (MAX_CONCURRENT_ENVS sizing) both resolve batch_size/n_rollouts;
-# a default that lives in only one of them is how the server ended up capped
-# at 8 sessions while the trainer opened 32 rollout envs against it.
+# env_server (MAX_CONCURRENT_ENVS sizing) both resolve batch_size/n_rollouts, so
+# the server always offers as many sessions as the trainer opens.
 DEFAULT_BATCH_SIZE = 4
 DEFAULT_N_ROLLOUTS = 8
 
@@ -77,22 +76,29 @@ _KNOWN_TOP_LEVEL_KEYS = {
 _KNOWN_REWARD_KEYS = {
     "successful_length",
     "compose_method",
-    "token_length",
     "env_reward",
+    # Two other signals the study configs record as disabled. The code does not
+    # implement them; validate_config accepts them only as `{enabled: false}`.
+    "token_length",
     "non_termination",
 }
+_UNUSED_REWARD_KEYS = ("token_length", "non_termination")
 
-# Known keys under `training`. This was the last block with no whitelist, and it
-# is the one where a typo is most expensive: every key below has a default in
-# grpo_runner._grpo_config, so `max_prompt_lenght: 6144` validated fine, was
-# ignored, and the run trained at max_seq//2 while its own frozen config claimed
-# otherwise. The same silent fallback applied to n_rollouts (the GRPO group size,
-# hence the advantage denominator), micro_batch_size, kl_beta and save_steps.
+# Switches the study configs record as off. The code does not implement them;
+# validate_config accepts them only as `false`.
+_UNUSED_SWITCHES = (
+    "model.load_in_4bit",
+    "model.vllm_enable_sleep_mode",
+    "training.use_liger_kernel",
+)
+
+# Known keys under `training`. Every key below has a default in
+# grpo_runner._grpo_config, so without this whitelist a typo such as
+# `max_prompt_lenght: 6144` would be ignored and the run would train at a
+# geometry its own frozen config contradicts.
 #
-# Deliberately absent: `gradient_accumulation_steps` and `dataset_size_limit`.
-# Both used to be range-checked here, and neither is read anywhere - grad accum
-# is derived from batch_size / micro_batch_size, and the dataset size comes from
-# env_config.size. Setting either now fails loudly instead of doing nothing.
+# Deliberately absent: gradient accumulation is derived from batch_size /
+# micro_batch_size, and the dataset size comes from env_config.size.
 _KNOWN_TRAINING_KEYS = {
     "mode",
     "env",
@@ -111,33 +117,24 @@ _KNOWN_TRAINING_KEYS = {
     "warmup_ratio",
     "vllm_importance_sampling_mode",
     # Optimizer and LR schedule, passed through to GRPOConfig, which rejects an
-    # unknown name itself. Config keys rather than runner constants since the
-    # 2026-08-24 recipe change (LAB_NOTES): the seed-42 browsergym campaign
-    # trained under paged_adamw_8bit / cosine and its configs pin those so a
-    # seed replication trains under the same recipe.
+    # unknown name itself.
     "optim",
     "lr_scheduler_type",
-    # Phase-2 A/B knobs (2026-08-24), all TRL GRPOConfig passthroughs at TRL's
-    # own defaults when absent: num_iterations (mu, optimizer steps per
-    # rollout batch; >1 is off-policy and engages the PPO clip) and
-    # use_liger_kernel (fused linear GRPO loss, never materialises the
-    # [T, vocab] logits - the 4096-token training ceiling, BACKLOG 1).
+    # Optimizer steps per rollout batch; the study uses 1.
     "num_iterations",
     "use_liger_kernel",
     # Which std TRL divides advantages by (group | batch | none). `group` cancels
-    # a shaping weight in constant-task-reward groups; a dose-valid lambda sweep
-    # sets `none` or `batch`. See grpo_runner._grpo_config.
+    # a shaping weight in groups with constant task reward, so the study sets
+    # `none`. See grpo_runner._grpo_config.
     "scale_rewards",
     # Explicitly pin the loss denominator. TRL 1.6 defaults to DAPO, but an
     # unstated default is not sufficient evidence for a scientific run.
     "loss_type",
 }
 
-# Known keys under `model`. The last block without a whitelist: `lora_rnk: 8`
-# validated, the runner trained at the registry rank, and the frozen config
-# recorded 8. Every key here is read by grpo_runner, train.py or agentic_eval.
+# Known keys under `model`. Every key here is read by grpo_runner, train.py or
+# agentic_eval, or is one of _UNUSED_SWITCHES.
 _KNOWN_MODEL_KEYS = {
-    "initial_adapter",
     "slug",
     "revision",
     "lora_r",
@@ -146,33 +143,15 @@ _KNOWN_MODEL_KEYS = {
     "max_seq_length",
     "use_vllm",
     "gpu_memory_utilization",
-    # vLLM sleep mode: the colocated engine releases its weights and KV cache
-    # (sleep level 2) during the policy update and reloads them before the
-    # next generation, so gpu_memory_utilization can exceed what the backward
-    # leaves free. Phase-2 A/B knob.
     "vllm_enable_sleep_mode",
-    # Where the rollout engine runs. "colocate" (the default and every
-    # campaign so far) shares the trainer's GPU. "server" talks to a separate
-    # `trl vllm-serve` process on another GPU; added for the Qwen3-4B
-    # feasibility study (docs/plans/qwen3-4b-feasibility.md), where two bf16
-    # weight copies plus backward do not fit one L4.
-    "vllm_mode",
-    "vllm_server_port",
-    "vllm_group_port",
-    # Physical GPU of that server process. Recorded so the cost ledger counts
-    # both allocated cards; the trainer never touches it directly.
-    "vllm_server_gpu",
 }
-
-_KNOWN_VLLM_MODES = {"colocate", "server"}
 
 # How TRL corrects for the vLLM-sampler-vs-trainer logprob mismatch. TRL 1.6
 # defaults to sequence_mask, which zeroes the gradient of any episode whose
 # summed per-token drift leaves [0, 3.0]; the sum grows with completion length,
-# so long episodes lose their gradient preferentially (measured ISR mean 0.28
-# on browsergym, 0.49 on poly - docs/plans/no-arm-beats-e0-audit.md). The four
-# TRL modes pass through; "off" disables the correction. Absent key = TRL's
-# default, so frozen pre-fix configs keep their recorded semantics.
+# so long episodes lose their gradient preferentially. The study names
+# token_truncate. The four TRL modes pass through; "off" disables the correction.
+# Absent key = TRL's default.
 _KNOWN_VLLM_IS_MODES = {
     "token_truncate",
     "token_mask",
@@ -247,15 +226,12 @@ def resolve_interaction_tools(env_config) -> tuple[str, ...]:
 
 _KNOWN_ENV_SERVER_KEYS = {"repo_path", "port"}
 
-# Known sub-keys under training.env_config (union across env types - catches
-# typos like `datsaet` that would otherwise pass through and use the default).
+# Known sub-keys under training.env_config. Catches typos that would otherwise
+# pass through and use the default.
 _KNOWN_ENV_CONFIG_KEYS = {
-    # reasoning_gym
-    "dataset",
-    "dataset_name",
-    "dataset_config",
+    # Number of training questions.
     "size",
-    # browsergym: `tasks` is the MiniWoB family list the seed cycles through
+    # `tasks` is the MiniWoB family list the seed cycles through
     # (`tasks[seed % len]`), so it also sets the training task mix. `miniwob_url`
     # points at the served miniwob-plusplus HTML, which browsergym-miniwob does
     # not ship - without it the env raises "core is not defined" at first reset.
@@ -266,23 +242,16 @@ _KNOWN_ENV_CONFIG_KEYS = {
     "enable_scroll",
     "observation_format",
     "interaction_tools",
-    # Every multi-turn domain: the ONE turn cap. Read by training
-    # (max_tool_calling_iterations) and by the eval loop, and mapped by
-    # `server_env` to the server's own var for any env that has a server-side
-    # cap (browsergym has none, so its cap is client-side only and the two
-    # readers cannot disagree). The deleted repl and finqa domains each carried
-    # a per-domain alias (`max_iterations`, `max_steps`); those aliases let the
-    # caps drift apart, so the schema rejects them.
+    # The one turn cap, read by training (max_tool_calling_iterations) and by
+    # the eval loop. The BrowserGym server has no cap of its own.
     "max_turns",
 }
 
-# Known eval keys. Closes the silent-passthrough gap that let a dead `ood_probes`
-# block and a mistyped value slip through unnoticed.
+# Known eval keys.
 # `reference_report` pins the over/under-thinking thresholds to another run's
 # token distribution (normally the E0 base-model report). Without it each run
 # uses its own P10/P75, which makes the rates invariant to a uniform change in
-# length - so they cannot detect the compression E2 exists to produce, and two
-# arms' rates are measured against two different yardsticks.
+# length, and two arms' rates are measured against two different yardsticks.
 _KNOWN_EVAL_KEYS = {
     "checkpoint_schedule",
     "temperature",
@@ -304,22 +273,12 @@ _COMMON_REWARD_SUBKEYS = {"enabled", "weight"}
 # prompt-group (training.rewards.placebo.WithinGroupShuffle). It preserves the
 # component values and gives zero expected centered contribution at each group
 # position. It does not guarantee matched total-reward variance or gradient
-# noise. Only shaped signals take it - shuffling task reward would be a bug.
+# noise. Only the length cost takes it - shuffling task reward would be a bug.
 _KNOWN_REWARD_SUBKEYS: dict[str, set[str]] = {
     "successful_length": _COMMON_REWARD_SUBKEYS | {"kind", "max_len", "placebo"},
-    "token_length": _COMMON_REWARD_SUBKEYS
-    | {
-        "max_len",
-        "r_correct_short",
-        "r_correct_long",
-        "r_wrong_short",
-        "r_wrong_long",
-        "placebo",
-    },
     "env_reward": _COMMON_REWARD_SUBKEYS,
-    # E3 has no knobs: lambda is `weight`, the signal is budget exhaustion
-    # (turn cap or completion budget) without the env reporting done.
-    "non_termination": _COMMON_REWARD_SUBKEYS | {"placebo"},
+    "token_length": {"enabled"},
+    "non_termination": {"enabled"},
 }
 
 _NUMERIC_COERCIONS = {
@@ -337,51 +296,6 @@ _NUMERIC_COERCIONS = {
     "training.max_prompt_length": (1, 131072),
     "training.num_iterations": (1, 16),
 }
-
-
-def warn_inert_scalars(
-    rewards_cfg: dict, compose_method: str, scale_rewards: str = "group"
-) -> list[str]:
-    """Return warnings for reward knobs that do nothing as configured.
-
-    Under `advantage_weighted` every component is z-scored per prompt-group, so
-    a component with no within-group variance contributes exactly 0 no matter
-    what weight it carries. Under `naive_sum` with TRL's group std scaling the
-    weight of a shaped term cancels in every group whose task reward is
-    constant. Disabled rewards are skipped.
-    """
-    rc = rewards_cfg or {}
-    warnings: list[str] = []
-
-    shaped = [
-        k
-        for k in ("token_length", "non_termination", "successful_length")
-        if (rc.get(k) or {}).get("enabled")
-    ]
-    if compose_method == "naive_sum" and scale_rewards == "group" and shaped:
-        warnings.append(
-            f"rewards {shaped} are summed into the task reward and TRL then divides "
-            "each group's advantages by the group std (training.scale_rewards: group). "
-            "In a group whose task reward is constant that std is weight * std(cost), "
-            "so the weight cancels and the sweep measures presence, not dose (DIET, "
-            "App. B). Set training.scale_rewards: none or batch for a dose-valid sweep."
-        )
-
-    # E3 is a binary flag, so it has zero within-group variance in any group
-    # where every rollout terminates - and there it contributes exactly 0.
-    # The penalty then goes silent precisely where behavior is already good,
-    # which is not the shaped reward the expose specifies.
-    if compose_method == "advantage_weighted" and (rc.get("non_termination") or {}).get(
-        "enabled"
-    ):
-        warnings.append(
-            "rewards.non_termination is binary, so advantage_weighted silences it in "
-            "every prompt-group where all rollouts terminate (zero within-group "
-            "variance contributes 0). Use compose_method: naive_sum for the lambda "
-            "sweep, where weight is the penalty coefficient the expose defines."
-        )
-
-    return warnings
 
 
 def _max_turns_error(env_cfg: dict, label: str):
@@ -425,7 +339,7 @@ def _split_errors(
 
     Split names key the report and the per-split episodes file, so a missing or
     duplicate name silently overwrites another split's results - checked here
-    rather than discovered after a 2h eval.
+    rather than discovered after a long eval.
 
     An explicit seed_offset is checked at both ends of its episode range
     [offset, offset + n_episodes): the low end against this seed's own training
@@ -525,12 +439,7 @@ def _get_nested(d: dict, key: str):
 
 
 def validate_config(config: dict) -> None:
-    """Validate config in-place-free: never mutates the input dict.
-
-    A previous version coerced int fields to floats via _set_nested, which
-    leaked floats (e.g. max_steps: 500.0) into the frozen runs/<exp>/config.yaml.
-    Range checks now operate on a local float copy only.
-    """
+    """Raise ValueError listing every problem; never mutates the input dict."""
     errors = []
     try:
         if resolve_checkpoint_steps(config) and not _get_nested(
@@ -615,10 +524,13 @@ def validate_config(config: dict) -> None:
                     pass
 
     compose = _get_nested(config, "rewards.compose_method")
-    if compose is not None and compose not in ("advantage_weighted", "naive_sum"):
-        errors.append(
-            f"rewards.compose_method={compose!r} must be 'advantage_weighted' or 'naive_sum'"
-        )
+    if compose is not None and compose != "naive_sum":
+        errors.append(f"rewards.compose_method={compose!r} must be 'naive_sum'")
+
+    for key in _UNUSED_SWITCHES:
+        value = _get_nested(config, key)
+        if value is not None and value is not False:
+            errors.append(f"{key}={value!r}: only false is supported")
 
     rewards = config.get("rewards") or {}
     unknown_rewards = set(rewards.keys()) - _KNOWN_REWARD_KEYS
@@ -648,70 +560,36 @@ def validate_config(config: dict) -> None:
 
     model = config.get("model")
     if isinstance(model, dict):
-        if "initial_adapter" in model and (
-            not isinstance(model["initial_adapter"], str)
-            or not model["initial_adapter"].strip()
-        ):
-            errors.append("model.initial_adapter must be a nonempty local path")
         unknown_model = set(model) - _KNOWN_MODEL_KEYS
         if unknown_model:
             errors.append(
                 f"Unknown model keys: {sorted(unknown_model)}. "
                 f"Known: {sorted(_KNOWN_MODEL_KEYS)}"
             )
-        vllm_mode = model.get("vllm_mode", "colocate")
-        if vllm_mode not in _KNOWN_VLLM_MODES:
-            errors.append(
-                f"Unknown model.vllm_mode: {vllm_mode!r}. "
-                f"Known: {sorted(_KNOWN_VLLM_MODES)}"
-            )
-        elif vllm_mode == "server":
-            if model.get("use_vllm") is not True:
-                errors.append("model.vllm_mode: server requires use_vllm: true")
-            if model.get("vllm_enable_sleep_mode"):
-                errors.append(
-                    "model.vllm_mode: server cannot use vllm_enable_sleep_mode"
-                )
-            for key in ("vllm_server_port", "vllm_group_port"):
-                if type(model.get(key)) is not int:
-                    errors.append(f"model.vllm_mode: server requires int model.{key}")
-            if type(model.get("vllm_server_gpu")) is not int:
-                errors.append(
-                    "model.vllm_mode: server requires int model.vllm_server_gpu"
-                )
-        else:
-            server_only = {
-                "vllm_server_port",
-                "vllm_group_port",
-                "vllm_server_gpu",
-            } & set(model)
-            if server_only:
-                errors.append(
-                    f"model keys {sorted(server_only)} only apply to vllm_mode: server"
-                )
+
+    for name in _UNUSED_REWARD_KEYS:
+        unused = rewards.get(name)
+        if isinstance(unused, dict) and unused.get("enabled") is not False:
+            errors.append(f"rewards.{name}: only {{enabled: false}} is supported")
 
     training = config.get("training")
     successful = rewards.get("successful_length") or {}
     if successful:
-        if successful.get("kind") not in {"linear", "relative"}:
-            errors.append("rewards.successful_length.kind must be linear or relative")
+        if successful.get("kind") != "relative":
+            errors.append("rewards.successful_length.kind must be relative")
         cap = successful.get("max_len")
         if type(cap) is not int or cap <= 0:
             errors.append("rewards.successful_length.max_len must be a positive int")
         weight = successful.get("weight")
         if not isinstance(weight, (int, float)) or not 0 <= weight < 1:
             errors.append("rewards.successful_length.weight must be in [0, 1)")
-        if successful.get("enabled"):
-            if rewards.get("compose_method") != "naive_sum" or (
-                (training or {}).get("scale_rewards") != "none"
-            ):
-                errors.append(
-                    "successful_length requires naive_sum and scale_rewards: none"
-                )
-            if (rewards.get("token_length") or {}).get("enabled"):
-                errors.append(
-                    "successful_length cannot be combined with the old cosine"
-                )
+        if successful.get("enabled") and (
+            rewards.get("compose_method") != "naive_sum"
+            or (training or {}).get("scale_rewards") != "none"
+        ):
+            errors.append(
+                "successful_length requires naive_sum and scale_rewards: none"
+            )
     if isinstance(training, dict):
         unknown_tr = set(training) - _KNOWN_TRAINING_KEYS
         if unknown_tr:

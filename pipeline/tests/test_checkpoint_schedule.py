@@ -16,7 +16,6 @@ from eval import runner
 from eval.agentic_eval import _build_report, _report_md
 from eval.checkpoints import completed, resolve_checkpoint_evals
 from eval.metrics import SampleResult, compute_metrics
-from training import batch
 from training.config_schema import resolve_checkpoint_steps, validate_config
 
 
@@ -43,7 +42,7 @@ def test_cli_honors_assigned_gpu(monkeypatch, entry, device):
             str(Path(__file__).resolve().parents[1] / entry), run_name="__main__"
         )
     assert result.value.code == 0
-    assert os.environ["CUDA_VISIBLE_DEVICES"] == (device or "1")
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == (device or "0")
 
 
 def config(steps=150):
@@ -51,7 +50,7 @@ def config(steps=150):
         "experiment_id": "future-s42",
         "seed": 42,
         "model": {"slug": "qwen3-1.7b"},
-        "training": {"env": "reasoning_gym", "max_steps": steps},
+        "training": {"env": "browsergym", "max_steps": steps},
         "eval": {"checkpoint_schedule": "thirds", "reference_report": "reference.json"},
     }
 
@@ -363,47 +362,6 @@ def test_smoke_thirds_execute_every_checkpoint(scheduled):
     assert not any(completed(t) for t in targets)
 
 
-def test_batch_requires_all_three_and_no_stub(scheduled, monkeypatch):
-    cfg, run_dir, _, _ = scheduled
-    path = Path("config.yaml")
-    path.write_text(yaml.safe_dump(cfg))
-    targets = resolve_checkpoint_evals(cfg, run_dir)
-    write_result(targets[-1], cfg)
-    invoked = []
-    monkeypatch.setattr(
-        batch,
-        "_run_phase",
-        lambda *args: invoked.append(args) or (batch.STATUS_OK, 1, 0),
-    )
-    args = (str(path), cfg["experiment_id"], False, False, 0, False)
-    assert batch._run_eval_phase(*args).status == batch.STATUS_OK
-    write_result(targets[0], cfg)
-    write_result(targets[1], cfg)
-    assert batch._run_eval_phase(*args).status == batch.STATUS_SKIP
-    assert len(invoked) == 1
-    Path(run_dir, "eval_report.json").unlink()
-    assert not batch._write_eval_stub(str(path), "error")
-    assert not Path(run_dir, "eval_report.json").exists()
-
-
-def test_batch_smoke_uses_cli_even_when_real_reports_match(scheduled, monkeypatch):
-    cfg, run_dir, _, _ = scheduled
-    cfg["training"]["max_steps"] = 3
-    for target in resolve_checkpoint_evals(cfg, run_dir):
-        write_result(target, cfg)
-    path = Path("config.yaml")
-    path.write_text(yaml.safe_dump(cfg))
-    invoked = []
-    monkeypatch.setattr(
-        batch,
-        "_run_phase",
-        lambda *args: invoked.append(args) or (batch.STATUS_OK, 1, 0),
-    )
-    batch._run_eval_phase(str(path), cfg["experiment_id"], True, False, 0, False)
-    assert len(invoked) == 1
-    assert "--smoke" in invoked[0][0]
-
-
 def test_explicit_cli_checkpoint_is_single(scheduled, monkeypatch):
     cfg, run_dir, calls, _ = scheduled
     path = Path("config.yaml")
@@ -418,12 +376,9 @@ def test_explicit_cli_checkpoint_is_single(scheduled, monkeypatch):
     assert not Path(run_dir, "eval_report.json").exists()
 
 
-def test_report_labels_and_analysis(scheduled):
-    from eval import paired, plots
-
+def test_reports_name_their_checkpoint(scheduled):
     cfg, run_dir, _, _ = scheduled
     runner.run_checkpoint_schedule(cfg, run_dir)
-    Path(run_dir, "config.yaml").write_text(yaml.safe_dump(cfg))
     targets = resolve_checkpoint_evals(cfg, run_dir)
     for t in targets:
         report = json.loads(Path(t.output_dir, "eval_report.json").read_text())
@@ -433,16 +388,6 @@ def test_report_labels_and_analysis(scheduled):
             f"checkpoint step {t.step}"
             in Path(t.output_dir, "eval_report.md").read_text()
         )
-        assert paired.load_config(t.output_dir) == cfg
-        assert paired._short(t.output_dir) == f"future-s42 step {t.step}"
-        loaded = plots.load_report(t.output_dir)
-        assert loaded["checkpoint_step"] == t.step
-        assert (
-            plots._short(loaded["experiment_id"], loaded["checkpoint_step"])
-            == f"future-s42\nstep {t.step}"
-        )
-    with pytest.raises(ValueError, match="one checkpoint per training seed"):
-        paired.dose_rows(run_dir, [t.output_dir for t in targets[:-1]])
 
 
 def test_missing_checkpoint_fails_without_model_imports():
@@ -561,7 +506,6 @@ def test_training_freezes_resolved_saves_and_smoke(tmp_path, monkeypatch):
         ),
     )
     monkeypatch.setattr(train, "build_reward_components", lambda *a: [(object(), 1)])
-    monkeypatch.setattr(train, "build_composer", lambda *a: object())
     monkeypatch.setattr(
         train,
         "build_env_server",

@@ -82,7 +82,7 @@ chk "refuses a clone with uncommitted changes (rc=$rc)" \
     "[ $rc -eq 1 ] && [ \"\$(git -C '$W/c2' rev-parse HEAD)\" = '$NEW' ]"
 chk "says why it refused" "echo '$out' | grep -q 'uncommitted changes'"
 
-# F: untracked file only -> fine (the box clone carries one)
+# F: untracked file only -> fine
 git clone -q "$W/src" "$W/c3"; touch "$W/c3/untracked"
 ( pin_clone "$W/c3" unused "$OLD" >/dev/null 2>&1 ); rc=$?
 chk "untracked files do not block the checkout (rc=$rc)" \

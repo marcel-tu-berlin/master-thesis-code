@@ -7,9 +7,7 @@ from pathlib import Path
 
 from training.config_schema import DEFAULT_BATCH_SIZE, DEFAULT_N_ROLLOUTS
 
-# setup.sh moves the OpenEnv clone onto this commit. It lives inside pipeline/ so
-# it travels with the rsync that pushes the pipeline to the box, which is the only
-# thing that reliably reaches the box checkout.
+# setup.sh moves the OpenEnv clone onto this commit.
 _PIN_FILE = Path(__file__).resolve().parents[1] / "OPENENV_COMMIT"
 
 # Where setup.sh puts the clone. One definition, so the server and the run stamp
@@ -35,10 +33,9 @@ def clone_head(repo_envs_path) -> str:
 def verify_openenv_pin(repo_envs_path) -> str:
     """Refuse to serve a run from a clone that is not at the pin.
 
-    setup.sh pins the clone, but nothing kept it there: a `git pull` in
-    /workspace/OpenEnv changes the env servers and their wire contract under a
-    run, and the run still produces plausible numbers. Checking at launch is the
-    only place that sees the clone the run will actually talk to.
+    setup.sh pins the clone, but a later `git pull` in it would change the env
+    servers and their wire contract under a run, and the run would still produce
+    plausible numbers.
     """
     pin = openenv_pin()
     try:
@@ -46,7 +43,7 @@ def verify_openenv_pin(repo_envs_path) -> str:
     except (OSError, subprocess.CalledProcessError) as e:
         raise RuntimeError(
             f"cannot read the OpenEnv clone HEAD at {repo_envs_path!r} to check it "
-            f"against the pin {pin}; run ./setup.sh on this box ({e})"
+            f"against the pin {pin}; run ./setup.sh ({e})"
         ) from e
     if head != pin:
         raise RuntimeError(
@@ -78,7 +75,7 @@ class EnvServerProcess:
         python=None,
         server_env=None,
     ):
-        self.env_module = env_module  # e.g. "reasoning_gym_env.server.app"
+        self.env_module = env_module  # e.g. "domains.browsergym.server"
         self.port = int(port)
         self.repo_envs_path = repo_envs_path  # dir containing the env package
         self.max_concurrent = int(max_concurrent)
@@ -121,12 +118,10 @@ class EnvServerProcess:
         return env
 
     def start(self) -> "EnvServerProcess":
-        # Refuse to start onto an occupied port. A leftover server from another
-        # env keeps the port, the new one exits on bind, and the socket
-        # probe succeeds against the *wrong* server. Training then runs to
-        # completion against it: a browsergym run whose actions all hit a stale
-        # reasoning_gym server scored 0 with tools/failure_frequency 1.0 and no
-        # traceback anywhere. Loud here beats a plausible-looking null.
+        # Refuse to start onto an occupied port. A leftover server keeps the
+        # port, the new one exits on bind, and the socket probe succeeds against
+        # the *wrong* server, so the run would complete against it without any
+        # error.
         if self.is_ready():
             raise RuntimeError(
                 f"port {self.port} is already in use; a stale env server would "
@@ -205,7 +200,7 @@ def build_env_server(config, domain, python=None) -> EnvServerProcess:
     Sizes MAX_CONCURRENT_ENVS to the trainer's generation_batch_size
     (batch_size * n_rollouts) so every rollout-slot client gets its own session,
     with a floor of the server's own default (8). Repo path and port come from
-    training.env_server (defaults target the L4 box clone). A worker can
+    training.env_server (the defaults match setup.sh). A worker can
     override the port with OPENENV_SERVER_PORT when sharing the host.
     """
     t = config.get("training", {}) or {}
@@ -223,7 +218,7 @@ def build_env_server(config, domain, python=None) -> EnvServerProcess:
     )
     return EnvServerProcess(
         env_module=domain.server_module,
-        # One shared entry point binds the configured port for every domain.
+        # The shared entry point binds the configured port.
         port=port,
         repo_envs_path=es.get("repo_path", DEFAULT_REPO_ENVS_PATH),
         max_concurrent=max(8, n_envs),

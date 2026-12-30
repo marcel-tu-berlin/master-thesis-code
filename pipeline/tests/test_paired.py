@@ -92,148 +92,19 @@ def test_compare_reads_non_termination_but_leaves_it_absent_when_unrecorded():
     c = paired.compare(base, arm)
     assert c.base_nonterm == pytest.approx(0.5) and c.arm_nonterm == pytest.approx(0.0)
 
-    old = {1: {"seed": 1, "correct": True, "n_tokens": 100}}
-    assert paired.compare(old, old).base_nonterm is None
-
-
-def test_stop_reason_transitions_follow_individual_episodes():
-    base = _runs([_ep(1, True, 100), _ep(2, True, 100)])
-    arm = _runs(
-        [
-            _ep(1, False, 4096, terminated=False, stop_reason="hit_generation_cap"),
-            _ep(2, True, 100),
-        ]
-    )
-    t = paired.stop_reason_transitions(base, arm)
-    assert (
-        t[("env_done", "hit_generation_cap")] == 1 and t[("env_done", "env_done")] == 1
-    )
-
-
-# --- training noise floor ---
-
-
-def _log(n=40, slope=0.0, base=1.0, key="reward"):
-    return [{"step": i, key: base + slope * i} for i in range(n)]
-
-
-def test_training_tail_reports_slope_over_the_window_only():
-    tail = paired.training_tail(_log(n=40, slope=0.01), keys=["reward"], window=30)
-    assert tail["reward"]["slope"] == pytest.approx(0.01)
-    assert tail["reward"]["n"] == 30
-    assert tail["reward"]["sd"] > 0
-
-
-def test_training_tail_flat_series_has_zero_noise():
-    tail = paired.training_tail(_log(n=40), keys=["reward"], window=10)
-    assert tail["reward"]["sd"] == pytest.approx(0.0)
-    assert tail["reward"]["mean"] == pytest.approx(1.0)
-
-
-def test_training_tail_skips_keys_without_two_points():
-    assert paired.training_tail([{"step": 0, "reward": 1.0}], keys=["reward"]) == {}
-
-
-def test_gradient_liveness_counts_steps_with_any_variance():
-    log = [{"frac_reward_zero_std": v} for v in (1.0, 1.0, 0.5, 0.0)]
-    live = paired.gradient_liveness(log)
-    assert live["frac_steps_live"] == pytest.approx(0.5)
-    assert live["mean_frac_zero_std"] == pytest.approx(0.625)
-
-
-def test_gradient_liveness_absent_series_is_none():
-    assert paired.gradient_liveness([{"reward": 1.0}]) is None
-
-
-# --- config-derived condition and family labels ---
-
-
-def test_arm_condition_reads_the_shaped_weight_as_lambda():
-    cfg = {
-        "rewards": {
-            "env_reward": {"enabled": True, "weight": 1.0},
-            "token_length": {"enabled": True, "weight": 0.25},
-        }
-    }
-    assert paired.arm_condition(cfg) == ("E2 cosine", 0.25)
-
-
-def test_arm_condition_control_is_lambda_zero():
-    cfg = {"rewards": {"env_reward": {"enabled": True, "weight": 1.0}}}
-    assert paired.arm_condition(cfg) == ("control (task reward only)", 0.0)
-
-
-def test_arm_condition_distinguishes_relative_placebo_from_real_dose():
-    cfg = {
-        "rewards": {
-            "successful_length": {
-                "enabled": True,
-                "kind": "relative",
-                "weight": 0.2,
-                "placebo": True,
-            }
-        }
-    }
-    assert paired.arm_condition(cfg) == ("E2 relative placebo", 0.2)
-
-
-@pytest.mark.parametrize("kind", ["linear", "relative"])
-def test_arm_condition_successful_length_preserves_kind_and_weight(kind):
-    cfg = {
-        "rewards": {"successful_length": {"enabled": True, "kind": kind, "weight": 0.1}}
-    }
-    assert paired.arm_condition(cfg) == (f"E2 {kind}", 0.1)
-    cfg["rewards"]["successful_length"]["enabled"] = False
-    assert paired.arm_condition(cfg) == ("control (task reward only)", 0.0)
-
-
-def test_arm_condition_two_shaped_rewards_have_no_single_dose():
-    cfg = {
-        "rewards": {
-            "token_length": {"enabled": True, "weight": 1.0},
-            "non_termination": {"enabled": True, "weight": 0.5},
-        }
-    }
-    assert paired.arm_condition(cfg) == ("E4 combined", None)
-
-
-def test_episode_families_uses_the_adapters_own_seed_mapping():
-    from domains.browsergym.adapter import task_for_seed
-
-    cfg = {
-        "training": {"env": "browsergym", "env_config": {"tasks": ["a"]}},
-        "eval": {
-            "agentic": {
-                "splits": [
-                    {"name": "shifted", "env_config": {"tasks": ["x", "y", "z"]}}
-                ]
-            }
-        },
-    }
-    fams = paired.episode_families(cfg, "shifted", [100, 101, 102])
-    assert fams == {s: task_for_seed(["x", "y", "z"], s) for s in (100, 101, 102)}
-
-
-def test_episode_families_empty_for_a_single_family_split():
-    cfg = {"training": {"env": "browsergym", "env_config": {"tasks": ["click-menu-2"]}}}
-    assert paired.episode_families(cfg, "held_out", [1, 2]) == {}
+    bare = {1: {"seed": 1, "correct": True, "n_tokens": 100}}
+    assert paired.compare(bare, bare).base_nonterm is None
 
 
 # --- disk boundary ---
 
 
-def _write_run(tmp_path, name, split, episodes, config=None, train_log=None):
+def _write_run(tmp_path, name, split, episodes):
     d = tmp_path / name
     d.mkdir()
     (d / f"episodes_{split}.jsonl").write_text(
         "".join(json.dumps(e) + "\n" for e in episodes)
     )
-    if config is not None:
-        import yaml
-
-        (d / "config.yaml").write_text(yaml.safe_dump(config))
-    if train_log is not None:
-        (d / "train_log.json").write_text(json.dumps(train_log))
     return str(d)
 
 
@@ -251,107 +122,30 @@ def test_load_episodes_keys_by_seed_and_keeps_the_last_duplicate(tmp_path):
 def test_load_episodes_missing_split_raises(tmp_path):
     d = _write_run(tmp_path, "e1-x", "held_out", [_ep(1, True, 10)])
     with pytest.raises(FileNotFoundError):
-        paired.load_episodes(d, "shifted")
+        paired.load_episodes(d, "other")
 
 
-def test_dose_rows_emit_the_control_once_per_condition(tmp_path):
+def test_cli_reports_a_row_per_arm(tmp_path, monkeypatch):
     base = _write_run(
-        tmp_path,
-        "e30-c",
-        "held_out",
-        [_ep(i, True, 1000) for i in range(4)],
-        config={"rewards": {"env_reward": {"enabled": True, "weight": 1.0}}},
+        tmp_path, "e1", "held_out", [_ep(i, True, 1000) for i in range(4)]
     )
     arm = _write_run(
-        tmp_path,
-        "e33-cos",
-        "held_out",
-        [_ep(i, True, 400) for i in range(4)],
-        config={"rewards": {"token_length": {"enabled": True, "weight": 0.25}}},
+        tmp_path, "e2", "held_out", [_ep(i, i % 2 == 0, 400) for i in range(4)]
     )
-    rows = paired.dose_rows(base, [arm])
-    assert [r["lam"] for r in rows] == [0.0, 0.25]
-    assert {r["condition"] for r in rows} == {"E2 cosine"}
-    assert rows[0]["median_dtok"] == 0.0  # the control against itself
-    assert rows[1]["median_dtok"][0] == pytest.approx(-600.0)
-
-
-def test_dose_panel_takes_the_family_mapping_from_a_supplied_config(tmp_path):
-    # A base-model eval never trained, so no config was frozen into its run dir
-    # and its episodes cannot be grouped by family from its own files alone.
-    cfg = {
-        "training": {"env": "browsergym", "env_config": {"tasks": ["m"]}},
-        "eval": {
-            "agentic": {
-                "splits": [{"name": "shifted", "env_config": {"tasks": ["x", "y"]}}]
-            }
-        },
-    }
-    d = _write_run(
-        tmp_path,
-        "e0m-base",
-        "shifted",
-        [_ep(0, True, 10), _ep(1, False, 20), _ep(2, True, 30), _ep(3, True, 40)],
+    out = tmp_path / "report.md"
+    monkeypatch.setattr(
+        "sys.argv",
+        ["paired", "--split", "held_out", "--base", base, arm, "-o", str(out)],
     )
-    assert paired.dose_panel(d, "shifted", "x")["family_acc"] is None
-    # seeds 0 and 2 map to "x"; both correct.
-    assert paired.dose_panel(d, "shifted", "x", cfg)["family_acc"] == pytest.approx(1.0)
+    paired.main()
+    text = out.read_text()
+    assert "vs e1 [held_out]" in text
+    assert "| e2 | 4 | 1.000 | 0.500 | 0 | 2 |" in text
 
 
-def test_render_markdown_contains_a_row_per_comparison(tmp_path):
-    base = _write_run(
-        tmp_path,
-        "e30-c",
-        "held_out",
-        [_ep(i, True, 1000) for i in range(4)],
-        train_log=[
-            {"step": i, "reward": 1.0, "frac_reward_zero_std": 0.5} for i in range(5)
-        ],
+def test_label_names_the_checkpoint_of_an_intermediate_evaluation():
+    assert paired._label("runs/e1-x/") == "e1-x"
+    assert (
+        paired._label("runs/e1-x/checkpoint-evals/checkpoint-100")
+        == "e1-x/checkpoint-100"
     )
-    arm = _write_run(
-        tmp_path, "e31-cos", "held_out", [_ep(i, i % 2 == 0, 400) for i in range(4)]
-    )
-    c = paired.compare(
-        paired.load_episodes(base, "held_out"),
-        paired.load_episodes(arm, "held_out"),
-        base_id="e30",
-        arm_id="e31",
-        split="held_out",
-    )
-    md = paired.render_markdown([c], [base, arm], base, "held_out")
-    assert "| e31 | held_out | all | 4 |" in md
-    assert "frac steps live" in md and "`reward`" in md
-
-
-# --- seed replicates and per-family panels ---
-
-
-def test_short_keeps_a_seed_suffix(tmp_path):
-    # Without the suffix both seeds of one arm land on the same table row label.
-    assert paired._short("runs/e30-browsergym-e1-menu-qwen3-1_7b") == "e30"
-    assert paired._short("runs/e30-browsergym-e1-menu-qwen3-1_7b-s43") == "e30-s43"
-
-
-def test_dose_panel_emits_an_accuracy_for_every_family(tmp_path):
-    cfg = {
-        "training": {"env": "browsergym", "env_config": {"tasks": ["m"]}},
-        "eval": {
-            "agentic": {
-                "splits": [{"name": "shifted", "env_config": {"tasks": ["x", "y"]}}]
-            }
-        },
-    }
-    # seeds 0, 2 -> "x" (both correct); seeds 1, 3 -> "y" (one correct).
-    d = _write_run(
-        tmp_path,
-        "e33-cos",
-        "shifted",
-        [_ep(0, True, 10), _ep(1, False, 20), _ep(2, True, 30), _ep(3, True, 40)],
-        config=cfg,
-    )
-    panel = paired.dose_panel(d, "shifted")
-    assert panel["family_acc:x"] == pytest.approx(1.0)
-    assert panel["family_acc:y"] == pytest.approx(0.5)
-    # No family named, so the plain key stays empty and the figure panels them all.
-    assert panel["family_acc"] is None
-    assert paired.dose_panel(d, "shifted", "y")["family_acc"] == pytest.approx(0.5)

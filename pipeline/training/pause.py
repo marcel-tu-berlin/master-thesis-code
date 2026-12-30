@@ -7,16 +7,15 @@ A run is paused by creating `runs/<experiment_id>/PAUSE` (any content).
 - Evaluation notices it between two episodes and exits. Every finished episode
   is already on disk, so at most the running episode is repeated.
 - A phase that starts while the file exists exits at once without touching the
-  GPU, so a pause also holds a queue that is between two phases.
+  GPU.
 
 Training also keeps a rolling safety checkpoint every DEFAULT_SAVE_EVERY steps,
 so an unannounced kill or reboot is continued the same way with `--resume`.
 
 Every paused process exits with PAUSE_EXIT_CODE. Continuing is: delete the
 file, then run the same command again (`training.train --resume`, or the
-unchanged eval command; `training.batch` adds `--resume` by itself). Any free
-GPU works, chosen as usual with CUDA_VISIBLE_DEVICES, OPENENV_SERVER_PORT and
-MASTER_PORT.
+unchanged eval command). Any free GPU works, chosen as usual with
+CUDA_VISIBLE_DEVICES, OPENENV_SERVER_PORT and MASTER_PORT.
 
 The file only stops a run at a clean boundary. Nothing it does changes the
 reward, the advantage, the data, the budgets or any measurement. A continued
@@ -114,7 +113,7 @@ def resume_point(run_dir, frozen: dict) -> Path | None:
 
 
 # Rolling safety checkpoint every this many optimizer steps, so an unannounced
-# kill or reboot loses at most this many steps (about 40 min on seed 3). One
+# kill or reboot loses at most this many steps. One
 # LoRA checkpoint with optimizer state is a few hundred MB and seconds to write
 # against minutes per step, so it is saved synchronously. Override with
 # PIPELINE_SAVE_EVERY (0 disables).

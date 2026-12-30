@@ -1,7 +1,7 @@
-"""Checkpoint destinations and completion checks. No model imports or writes.
+"""Checkpoint destinations and completion checks. No model imports.
 
-Resolve one explicit checkpoint or the planned thirds. Existing final-only runs
-keep their top-level destination. Invalid schedules raise ValueError.
+Resolve one explicit checkpoint or the planned thirds. Final-only runs keep
+their top-level destination. Invalid schedules raise ValueError.
 """
 
 import json
@@ -18,7 +18,7 @@ def experiment_root(run_dir: str) -> Path:
 
 
 def report_step(run_dir: str) -> int | None:
-    """Read checkpoint metadata without inventing it for historical reports."""
+    """Read the checkpoint step from a report; None when it is not recorded."""
     path = Path(run_dir) / "eval_report.json"
     return (
         json.loads(path.read_text()).get("checkpoint_step") if path.exists() else None
@@ -61,7 +61,7 @@ def resolve_checkpoint_evals(
     base_model: bool = False,
     smoke: bool = False,
 ) -> list[CheckpointEval]:
-    """Resolve paths once for train, eval, and batch. Explicit paths stay single."""
+    """Resolve paths once for train and eval. Explicit paths stay single."""
     steps = resolve_checkpoint_steps(config, smoke=smoke)
     root = Path(run_dir)
     if base_model:
@@ -123,6 +123,30 @@ def completed(target: CheckpointEval, *, smoke: bool = False) -> bool:
         and report.get("checkpoint_step") == target.step
         and report.get("checkpoint") == target.checkpoint
     )
+
+
+def is_real_report(path) -> bool:
+    """True only for a finished, non-smoke eval report."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return False
+    return data.get("status") not in ("skipped", "error") and not data.get(
+        "smoke", False
+    )
+
+
+def mark_smoke_checkpoint(checkpoint_dir, smoke: bool) -> None:
+    """Set or clear the `.smoke` marker that keeps a smoke run out of real evals.
+
+    Clearing matters too: `save_pretrained` does not empty the directory, so a
+    marker left by an earlier --smoke run would survive a real one.
+    """
+    marker = Path(checkpoint_dir) / ".smoke"
+    if smoke:
+        marker.touch()
+    else:
+        marker.unlink(missing_ok=True)
 
 
 def refuse_existing_outputs(output_dir: str) -> None:

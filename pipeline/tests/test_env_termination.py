@@ -5,7 +5,6 @@ from types import SimpleNamespace
 import pytest
 
 from training.env_termination import environment_tool_call_loop
-from training.rewards.non_termination import NonTerminationPenalty
 
 
 def _call(*names):
@@ -96,12 +95,6 @@ def test_mixed_terminal_and_live_slots_keep_ids_masks_and_logps_aligned(sampled)
         assert logps == [[-0.5] * 3, [-0.5] * 3 + [0.0] * 2 + [-0.25] * 3, [-0.5] * 3]
     else:
         assert logps is None
-    assert (
-        NonTerminationPenalty(32)(
-            [], completions, environments=envs, completion_ids=ids
-        )
-        == [0.0] * 3
-    )
 
 
 def test_terminal_call_stops_later_calls_in_same_turn():
@@ -139,9 +132,7 @@ def test_last_allowed_turn_does_not_generate_an_unacted_assistant_turn():
     output, generated = _run([env], turns=2)
     assert env.calls == 2 and generated == [[100]]
     assert output[1][0][-1]["role"] == "tool"
-    assert NonTerminationPenalty(32)(
-        [], output[1], environments=[env], completion_ids=output[2]
-    ) == [-1.0]
+    assert not env.done
 
 
 def test_overlong_feedback_still_rolls_back_only_the_unfinished_slot():
@@ -219,16 +210,16 @@ def test_native_trainer_boundary_and_unchanged_nonterminal_path():
     stop_ids = tokenizer.encode(
         "<think>Stop.</think>\nDone.<|im_end|>", add_special_tokens=False
     )
-    old = _run(
+    native = _run(
         [_Env(100)],
         budget=4096,
         loop=native_loop(GRPOTrainer._tool_call_loop),
         generated_ids=stop_ids,
     )
-    new = _run(
+    ours = _run(
         [_Env(100)],
         budget=4096,
         loop=native_loop(_EnvironmentGRPOTrainer._tool_call_loop),
         generated_ids=stop_ids,
     )
-    assert old == new
+    assert native == ours

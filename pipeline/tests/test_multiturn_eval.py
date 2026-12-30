@@ -4,8 +4,7 @@ from eval.agentic_eval import _run_multiturn_episodes, _tool_calls
 
 # --- _tool_calls: every call, in order, off a parsed assistant message ---
 # The message shape is what trl.chat_template_utils.parse_response returns - the
-# same function TRL applies to a rollout during training. Eval used to re-parse
-# the decoded text with its own regex, which is how the two ended up disagreeing.
+# same function TRL applies to a rollout during training.
 
 
 def _assistant(name=None, args=None, content="", reasoning=None, extra=()):
@@ -191,9 +190,8 @@ def test_multiturn_appends_assistant_and_tool_messages():
 
 
 def test_multiturn_keeps_the_models_own_reasoning_in_context():
-    # The loop used to rebuild the turn as {"content": ""} plus a tool_calls
-    # stub, so turn N+1 ran without the reasoning that produced turn N - a
-    # context training never generates, since TRL keeps every prior turn's text.
+    # TRL keeps every prior turn's text, so turn N+1 must see the reasoning that
+    # produced turn N here too.
     env = _FakeGameEnv("slate")
     seen = []
 
@@ -214,14 +212,9 @@ def test_multiturn_keeps_the_models_own_reasoning_in_context():
 
 
 # --- a turn requesting several calls dispatches all of them ---
-# The failure this guards against, measured on seed 200051 of e27's shifted
-# split: the model emitted four clicks in one turn, the loop dispatched the
-# first and appended the message advertising all four, and the next turn saw
-# four tool calls answered by one tool response. The model read the three
-# unanswered ones as having succeeded, announced the task complete, and stopped.
-# 19 of 100 shifted episodes were lost that way, every one a loss and none a
-# gain. TRL dispatches every call during training (grpo_trainer.py, "Call the
-# tools, and build the new prompt"), so this is also what the policy trained on.
+# TRL dispatches every call during training. An eval loop that ran only the first
+# call would answer four tool calls with one tool response, and the model could
+# read the unanswered ones as having succeeded.
 
 
 class _ClickEnv:
@@ -451,8 +444,7 @@ def test_tool_feedback_is_charged_against_the_budget():
 # error feedback, exactly as TRL's training dispatch does. Anything else - an
 # HTTP error, a reset connection, a dead env server - propagates: every finished
 # episode is already flushed via on_result, and scoring episodes against dead
-# infrastructure fabricates a policy regression (reward 0.0, non-termination
-# spike) that reads exactly like the mislabelled-truncation confound.
+# infrastructure would fabricate a policy regression.
 
 
 class _ExplodingEnv:
@@ -489,8 +481,7 @@ def test_infra_error_aborts_the_split():
 def test_bad_model_arguments_become_feedback_not_a_crash():
     # move() takes `message`; the model inventing `wrong_kw` raises TypeError at
     # dispatch. The episode survives with error feedback, and the failed
-    # dispatch is not counted as a step (that inflated n_steps and, through it,
-    # mean_verification_depth in the RQ2 panel).
+    # dispatch is not counted as a step.
     env = _FakeGameEnv("zzzzz", fail_after=99)
     rs = _run_multiturn_episodes(
         env,
@@ -509,10 +500,8 @@ def test_bad_model_arguments_become_feedback_not_a_crash():
 def test_typeerror_from_inside_the_tool_body_aborts_the_split():
     # The dispatch classifies TypeError by binding the arguments first, so only
     # argument-shape errors count as agent behavior. A TypeError raised by the
-    # tool body itself - the documented openenv-skew signature, an older core
-    # rejecting `metadata=` - is infrastructure and propagates like any other
-    # exception. Catching it used to feed it back as {'error': ...} and score
-    # every following episode against broken infra.
+    # tool body itself, for example an older openenv core rejecting `metadata=`,
+    # is infrastructure and propagates like any other exception.
     env = _ExplodingEnv(
         TypeError("StepResult() got an unexpected keyword argument 'metadata'")
     )
@@ -548,8 +537,7 @@ def test_on_result_fires_per_episode():
 
 # --- per-turn trajectory records: what an episode's tokens were spent on ---
 # The aggregate report says an arm got shorter. Only these records say whether
-# the tokens came out of the think block, the spoken content, or the actions -
-# and "stopped verifying" and "stopped rambling" are opposite RQ2 answers.
+# the tokens came out of the think block, the spoken content, or the actions.
 
 
 def test_turns_record_one_entry_per_turn_including_the_silent_one():

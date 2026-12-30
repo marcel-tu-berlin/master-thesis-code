@@ -10,7 +10,7 @@ def test_mean_steps_reported():
     assert abs(m.mean_steps - 2.0) < 1e-9
 
 
-def test_mean_steps_none_for_dataset_eval():
+def test_mean_steps_none_when_not_recorded():
     rs = [
         SampleResult(correct=True, n_tokens=10),
         SampleResult(correct=False, n_tokens=20),
@@ -24,7 +24,7 @@ def test_mean_steps_none_for_dataset_eval():
 def test_base_model_refused_over_a_trained_run(tmp_path):
     from eval.runner import base_model_conflict
 
-    run_dir = tmp_path / "runs" / "e27-browsergym-e1-baseline"
+    run_dir = tmp_path / "runs" / "e1-read-table-2"
     (run_dir / "checkpoint-final").mkdir(parents=True)
     msg = base_model_conflict(str(run_dir))
     assert msg is not None and "checkpoint" in msg
@@ -33,7 +33,7 @@ def test_base_model_refused_over_a_trained_run(tmp_path):
 def test_base_model_allowed_for_a_dedicated_e0_dir(tmp_path):
     from eval.runner import base_model_conflict
 
-    run_dir = tmp_path / "runs" / "e0-browsergym-base"
+    run_dir = tmp_path / "runs" / "e0-read-table-2"
     run_dir.mkdir(parents=True)
     assert base_model_conflict(str(run_dir)) is None
 
@@ -55,16 +55,14 @@ def _real_report(run_dir):
 
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "eval_report.json").write_text(
-        json.dumps(
-            {"experiment_id": "e27", "results": {"held_out": {"n_samples": 100}}}
-        )
+        json.dumps({"experiment_id": "e1", "results": {"held_out": {"n_samples": 100}}})
     )
 
 
 def test_smoke_refused_over_a_real_report(tmp_path):
     from eval.runner import smoke_conflict
 
-    run_dir = tmp_path / "runs" / "e27"
+    run_dir = tmp_path / "runs" / "e1"
     _real_report(run_dir)
     msg = smoke_conflict(str(run_dir))
     assert msg is not None and "episodes" in msg
@@ -75,7 +73,7 @@ def test_smoke_allowed_over_a_previous_smoke_report(tmp_path):
 
     from eval.runner import smoke_conflict
 
-    run_dir = tmp_path / "runs" / "e27-throwaway"
+    run_dir = tmp_path / "runs" / "smoke-test"
     run_dir.mkdir(parents=True)
     (run_dir / "eval_report.json").write_text(
         json.dumps({"smoke": True, "results": {}})

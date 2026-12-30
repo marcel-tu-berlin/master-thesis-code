@@ -1,8 +1,7 @@
 """Agentic eval entry point (`python -m eval.runner --config ...`).
 
 Thin wrapper: loads the config, resolves the checkpoint, and dispatches to
-eval.agentic_eval.run_agentic_eval (held-out OpenEnv episodes). Dataset-mode
-eval was removed with the agentic-only migration.
+eval.agentic_eval.run_agentic_eval (held-out OpenEnv episodes).
 """
 
 import fcntl
@@ -19,6 +18,7 @@ import yaml
 
 from eval.checkpoints import (
     completed,
+    is_real_report,
     refuse_existing_outputs,
     resolve_checkpoint_evals,
 )
@@ -197,16 +197,12 @@ def smoke_conflict(run_dir: str) -> str | None:
     """Error message if a smoke eval would overwrite real results, else None.
 
     A --smoke eval writes 4 episodes per split into the same run dir as a real
-    one, so pointing it at a harvested arm destroys `eval_report.json`,
-    `eval_report.md` and every `episodes_*.jsonl` - the trajectory records the
-    off-target panel is answered from, which no snapshot of the report alone
-    brings back. Same hazard as `--base-model` against a trained run, same
-    answer: refuse, and let a throwaway experiment_id take the write.
+    one, so pointing it at a finished run would destroy `eval_report.json`,
+    `eval_report.md` and every `episodes_*.jsonl`. Refuse, and let a throwaway
+    experiment_id take the write.
     """
-    from training.batch import _is_real_report
-
     report_path = Path(run_dir) / "eval_report.json"
-    if not _is_real_report(str(report_path)):
+    if not is_real_report(report_path):
         try:
             report = json.loads(report_path.read_text())
         except (OSError, ValueError):
@@ -225,23 +221,22 @@ def smoke_conflict(run_dir: str) -> str | None:
 def base_model_conflict(run_dir: str) -> str | None:
     """Error message if E0 results would overwrite a trained run, else None.
 
-    run_dir keys on experiment_id alone, so `--base-model` against a trained
-    arm's config used to overwrite its eval_report.json and episodes_*.jsonl
-    with untrained-model numbers - silently, with no backup. E0 gets its own
-    config and its own experiment_id (the e0 / e0b pattern).
+    run_dir keys on experiment_id alone, so `--base-model` with a trained arm's
+    config would overwrite its results with untrained-model numbers. E0 gets its
+    own config and its own experiment_id.
     """
     if not os.path.isdir(os.path.join(run_dir, "checkpoint-final")):
         return None
     return (
         f"--base-model would write E0 results into {run_dir!r}, which holds a "
         "trained checkpoint. Use a dedicated E0 config with its own "
-        "experiment_id (see configs/e0-*.yaml)."
+        "experiment_id."
     )
 
 
 def main() -> None:
     # Keep the single-card default for callers that omit a device assignment.
-    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "1")
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0")
 
     import argparse
     import sys
@@ -291,9 +286,7 @@ def main() -> None:
             "This is a smoke training run; pass --smoke so its reports cannot count as real evaluations"
         )
 
-    # Same guard training gets. An eval-only invocation used to skip validation
-    # entirely, so a typo'd key here was caught only if the config had also been
-    # through `training.train` at some point.
+    # The smoke branch above may have replaced the config.
     validate_config(config)
     checkpoint_steps = resolve_checkpoint_steps(config, smoke=args.smoke)
 
@@ -353,5 +346,5 @@ if __name__ == "__main__":
     try:
         main()
     except Paused as exc:
-        print(f"⏸  {exc}", flush=True)
+        print(f"{exc}", flush=True)
         sys.exit(PAUSE_EXIT_CODE)

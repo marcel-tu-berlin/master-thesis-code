@@ -1,13 +1,11 @@
-"""End-to-end wire-format parsing, against real tokenizers.
+"""End-to-end wire-format parsing, against the real tokenizer.
 
 Eval scores a completion with `trl.chat_template_utils.parse_response`, the same
-function TRL applies during training. These tests pin the behaviour the fix
-depends on - especially that a TRUNCATED tool call is not a tool call, which is
-what keeps a cap-hit episode labelled `hit_generation_cap` instead of
-`env_done`. Collapsing those two is what made the e9-e21 sweep uninterpretable.
+function TRL applies during training. Above all, a TRUNCATED tool call must not
+count as a tool call: it keeps a cap-hit episode labelled `hit_generation_cap`.
 
-Needs transformers + trl and the tokenizers on disk, so it is skipped on the
-CPU test venv and runs on the GPU box.
+Needs transformers + trl and the tokenizer on disk, so it is skipped where they
+are not installed.
 """
 
 import pytest
@@ -18,33 +16,21 @@ pytest.importorskip("trl")
 from transformers import AutoTokenizer
 from trl.chat_template_utils import add_response_schema, parse_response
 
-from eval.agentic_eval import _answer_from, _tool_calls
+from eval.agentic_eval import _tool_calls
 
 QWEN = "Qwen/Qwen3-1.7B"
-LLAMA = "unsloth/Llama-3.2-1B-Instruct"
-
-
-def _tok(name):
-    tok = AutoTokenizer.from_pretrained(name)
-    add_response_schema(tok)
-    return tok
+REVISION = "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"
 
 
 @pytest.fixture(scope="module")
 def qwen():
-    return _tok(QWEN)
-
-
-@pytest.fixture(scope="module")
-def llama():
-    return _tok(LLAMA)
+    tok = AutoTokenizer.from_pretrained(QWEN, revision=REVISION)
+    add_response_schema(tok)
+    return tok
 
 
 def _parse(tok, text):
     return parse_response(tok, tok.encode(text, add_special_tokens=False))
-
-
-# --- Qwen3 / Hermes ---
 
 
 def test_qwen_complete_call_is_parsed(qwen):
@@ -53,7 +39,7 @@ def test_qwen_complete_call_is_parsed(qwen):
         "<think>17+25</think>\n<tool_call>\n"
         '{"name": "answer", "arguments": {"answer": "42"}}\n</tool_call>',
     )
-    assert _answer_from(msg) == "42"
+    assert _tool_calls(msg) == [("answer", {"answer": "42"})]
     assert msg.get("reasoning_content") == "17+25"
 
 
@@ -65,7 +51,6 @@ def test_qwen_truncated_call_is_not_a_call(qwen):
         "<think>17+25</think>\n<tool_call>\n"
         '{"name": "answer", "arguments": {"answer": "42"}}',
     )
-    assert _answer_from(msg) is None
     assert _tool_calls(msg) == []
 
 
@@ -75,29 +60,11 @@ def test_qwen_json_quoted_in_think_is_not_a_call(qwen):
         '<think>maybe {"name": "answer", "arguments": '
         '{"answer": "0"}} hmm</think>\nI give up.',
     )
-    assert _answer_from(msg) is None
     assert _tool_calls(msg) == []
 
 
 def test_qwen_prose_only_is_not_a_call(qwen):
     assert _tool_calls(_parse(qwen, "I think the answer is 42.")) == []
-
-
-# --- Llama 3.x: untagged, `parameters` rather than `arguments` ---
-
-
-def test_llama_untagged_call_is_parsed(llama):
-    msg = _parse(llama, '{"name": "answer", "parameters": {"answer": "42"}}')
-    assert _answer_from(msg) == "42"
-
-
-def test_llama_multi_tool_call_is_parsed(llama):
-    msg = _parse(llama, '{"name": "click", "parameters": {"bid": "17"}}')
-    assert _tool_calls(msg) == [("click", {"bid": "17"})]
-
-
-def test_llama_prose_only_is_not_a_call(llama):
-    assert _tool_calls(_parse(llama, "I think the answer is 42.")) == []
 
 
 # --- the context the multi-turn loop rebuilds must keep the reasoning ---

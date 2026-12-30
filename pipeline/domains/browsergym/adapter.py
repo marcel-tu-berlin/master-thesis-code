@@ -2,13 +2,7 @@ import math
 
 from training.config_schema import resolve_interaction_tools, resolve_observation_format
 
-# The two MiniWoB families the feasibility probe selected (see
-# pipeline/runs/browsergym_feasibility_findings.md). click-option supplies
-# headroom (0.50 base success, inside the 40-80% band); click-checkboxes supplies
-# the property that headroom alone does not: its success (0.35) sits BELOW its
-# termination rate (0.50), so task performance and the off-target axis can move
-# independently. On click-option every terminated episode is correct, which would
-# make a non-termination penalty indistinguishable from a task reward.
+# Used when a config names no `tasks`. Every study config names its family.
 _DEFAULT_TASKS = ("click-option", "click-checkboxes")
 
 
@@ -26,13 +20,7 @@ def _obs_text(observation, observation_format="axtree") -> str:
 
 
 def task_for_seed(tasks, seed) -> str:
-    """The MiniWoB family a seed lands on: `tasks[seed % len(tasks)]`.
-
-    Module-level and not just inlined in `reset` because offline analysis needs
-    the same mapping to group episodes by family (`eval.paired`), and a second
-    copy of it would silently mislabel every per-family number the day the rule
-    changes here.
-    """
+    """The MiniWoB family a seed lands on: `tasks[seed % len(tasks)]`."""
     tasks = tuple(tasks)
     return str(tasks[int(seed) % len(tasks)])
 
@@ -45,24 +33,19 @@ class BrowserGymEnvAdapter:
     tool, and reads the task reward off `self.reward`. The public surface is
     exactly {reset, click, noop}.
 
-    Two tools, not the five browsergym ships. `fill`, `send_keys` and `scroll` do
-    nothing on click-option or click-checkboxes - both families are solved by
-    clicking radios/checkboxes and then Submit - and a tool that cannot affect the
-    task would only add a hallucination target. `noop` is kept deliberately: it is
-    a literal do-nothing action, so stalling becomes a tool call we can count
-    rather than an absence we have to infer. The opt-in adapters below add typing
-    and scrolling without changing existing experiments' tool schemas.
+    A tool that cannot affect a task would only add a hallucination target, so
+    click families get two tools. `noop` is kept deliberately: it is a literal
+    do-nothing action, so stalling becomes a tool call that can be counted. The
+    opt-in adapters below add typing, scrolling and native interactions without
+    changing the other families' tool schemas.
 
     The action bridge is upstream: browsergym takes a string DSL
     (`click("13")`), and `harness.build_browsergym_action_str(name, args)`
     translates the original tools. Scrolling uses the installed BrowserGym
     primitives directly because the pinned harness has an incompatible signature.
 
-    No server patch is needed, which is the bar the deleted finqa env failed:
-    reset(seed=N) is deterministic (verified - the same seed reproduces goal and
-    accessibility tree, and survives an intervening reset), and
-    reset(task_name=...) switches family per episode, so one server serves the
-    whole mixed task set.
+    reset(seed=N) is deterministic: the same seed reproduces goal and page.
+    reset(task_name=...) selects the family per episode.
 
     The client is injectable so the unit tests exercise the adapter logic without
     the OpenEnv install or a running server.
@@ -101,7 +84,7 @@ class BrowserGymEnvAdapter:
     def _connect(base_url):
         # Lazy: the browsergym client lives in the cloned OpenEnv repo's envs/
         # package (not on PyPI). .sync() wraps it for TRL, which rejects async
-        # tools, matching the reasoning_gym pattern.
+        # tools.
         from browsergym_env import BrowserGymEnv
 
         # Keep active RPC deadlines, but tolerate delayed Pong handling while

@@ -1,10 +1,10 @@
 """Record the stack a run phase actually executed against.
 
 The lockfile says what a fresh setup installs; it does not say what was installed
-on the box the day a run trained. A hand `pip install` between two arms of a
-comparison is exactly the silent change this repo keeps paying for, and nothing
-on disk would show it. The stamp is that record: it lives next to the frozen
-config, so `runs/<exp>/` answers "which stack produced these numbers".
+on the machine the day a run trained. A manual `pip install` between two arms of
+a comparison would be a silent change, and nothing else on disk would show it.
+The stamp is that record: it lives next to the frozen config, so `runs/<exp>/`
+answers "which stack produced these numbers".
 
 Never fatal - a missing package or a clone that is not a git checkout is recorded
 as null. The pin check in env_server.verify_openenv_pin is the loud one.
@@ -24,7 +24,7 @@ from training.env_termination import EPISODE_BOUNDARY
 STAMP_FILE = "env_stamp.json"
 
 # The packages whose behaviour a run's numbers depend on: the trainer, the
-# generation path, the quantizer, the envs. Not the full lock - that is what
+# generation path, the envs. Not the full lock - that is what
 # requirements.lock.txt is for.
 STAMPED_PACKAGES = (
     "trl",
@@ -34,16 +34,11 @@ STAMPED_PACKAGES = (
     "peft",
     "accelerate",
     "datasets",
-    "bitsandbytes",
-    "reasoning-gym",
     "browsergym-core",
     "playwright",
     "uvicorn",
     "websockets",
     "numpy",
-    # The fused GRPO loss when training.use_liger_kernel is on; None otherwise
-    # says the box did not have it.
-    "liger-kernel",
 )
 
 
