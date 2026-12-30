@@ -49,6 +49,7 @@ the same base model and differ only in the reward.
 | `pipeline/trajectory_review/` | browser UI of the blinded human check of the trace review |
 | `pipeline/runs/` | run outputs |
 | `pipeline/tests/`, `tests/` | tests, none of which needs a GPU |
+| `thesis/data/` | the scripts that compute the numbers of the thesis, and their results |
 
 [pipeline/README.md](pipeline/README.md) documents the pipeline in detail.
 
@@ -94,6 +95,26 @@ Paired comparison of the finished runs with E1:
 python -m eval.paired --split held_out_table --base runs/e1-read-table-2-s4016 \
     runs/e2-read-table-2-s4016 runs/e2placebo-l010-read-table-2-s4016
 ```
+
+## Numbers of the thesis
+
+`thesis/data/` holds the analysis scripts and the JSON files they wrote, which the
+tables and figures of the thesis read. `three_checks.py` writes `results.json`;
+the other scripts build on it. Each script names its purpose and its command at
+the top. Run them from this folder and pass it as the argument:
+
+```bash
+.venv-test/bin/python thesis/data/three_checks.py .
+```
+
+The scripts read the saved episodes, logs and review labels of the finished runs
+under `pipeline/runs/`. This data is not included because of its size, so they
+cannot be rerun from this copy alone. The exception is `seed3_outcome.py`, which
+reads only the JSON files next to it.
+
+`training_runs.json`, `budget_recount.json` and `seed3_predictions.json` were
+written when `results.json` held the first two seeds only, and the thesis reports
+them for those ten cells. `results.json` now holds all three seeds.
 
 ## Tests
 

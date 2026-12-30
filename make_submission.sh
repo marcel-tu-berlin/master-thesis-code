@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# Build the submission ZIP from the committed state and check the unpacked copy.
+# Build the submission ZIP and check an unpacked copy of it. The code comes from
+# the committed state of this repository, the scripts behind the numbers of the
+# thesis (thesis/data) from the committed master of the thesis repository.
 # Usage: ./make_submission.sh [output folder]   (default ../Submission)
+#   THESIS_REPO=<folder> names another clone of the thesis repository.
 set -euo pipefail
 cd "$(dirname "$0")"
+
+thesis="${THESIS_REPO:-$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/master-thesis}"
 
 if [ -n "$(git status --porcelain)" ]; then
   echo "Commit or remove local changes first; the ZIP holds the committed state." >&2
@@ -17,13 +22,21 @@ zip="$out/$name.zip"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-git archive --format=zip --prefix="$name/" -o "$work/$name.zip" HEAD
-unzip -q "$work/$name.zip" -d "$work/unpacked"
+git archive --prefix="$name/" HEAD | tar -x -C "$work"
+git -C "$thesis" archive --prefix="$name/" master thesis/data | tar -x -C "$work"
+# Zip before the checks, which leave caches behind.
+( cd "$work" && find "$name" -type f | LC_ALL=C sort | zip -q -X -@ "$name.zip" )
 
-# The unpacked copy must pass its own checks.
-ln -s "$PWD/.venv-test" "$work/unpacked/$name/.venv-test"
-"$work/unpacked/$name/tests/check.sh"
+mkdir "$work/unpacked"
+unzip -q "$work/$name.zip" -d "$work/unpacked"
+copy="$work/unpacked/$name"
+ln -s "$PWD/.venv-test" "$copy/.venv-test"
+"$copy/tests/check.sh"
+# The one analysis script that needs no run data must reproduce its output.
+"$copy/.venv-test/bin/python" "$copy/thesis/data/seed3_outcome.py" > /dev/null
+cmp "$copy/thesis/data/seed3_outcome.json" "$work/$name/thesis/data/seed3_outcome.json"
 
 mv "$work/$name.zip" "$zip"
-echo "$zip"
+echo "code   $(git rev-parse --short HEAD)"
+echo "thesis $(git -C "$thesis" rev-parse --short master)"
 shasum -a 256 "$zip"

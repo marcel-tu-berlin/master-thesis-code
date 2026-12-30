@@ -35,8 +35,9 @@ submission, which is handed in as a ZIP without git history.
 ```
 
 It exports the committed state of `master` to `../Submission/`, leaves out the
-files marked `export-ignore` in `.gitattributes`, and runs the checks on the
-unpacked copy.
+files marked `export-ignore` in `.gitattributes`, adds `thesis/data` from the
+committed `master` of the thesis repository, and runs the checks on the unpacked
+copy. Do not copy those scripts into this repository.
 
 ## This is scientific work, so a regression is the worst outcome
 
