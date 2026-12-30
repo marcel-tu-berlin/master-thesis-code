@@ -1,4 +1,3 @@
-# Final campaign: docs/plans/e0-e2-campaign.md. Do not use for smoke runs.
 description: Base-model evaluation on fresh held-out read-table-2 tasks
 eval:
   agentic:

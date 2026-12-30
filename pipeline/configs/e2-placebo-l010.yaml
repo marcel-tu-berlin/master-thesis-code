@@ -1,4 +1,3 @@
-# Protocol: docs/plans/placebo-l010-campaign.md
 description: Cost-assignment placebo at weight 0.1 for read-table-2
 eval:
   agentic:

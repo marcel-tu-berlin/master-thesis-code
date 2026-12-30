@@ -1,5 +1,3 @@
-# Corrected by user 2026-09-29: match the retained campaign budgets; restart all arms.
-# Protocol: docs/plans/inbox-family-extension.md
 description: base-model evaluation of mixed inbox workflows
 eval:
   agentic:

@@ -1,4 +1,3 @@
-# Final campaign: docs/plans/e0-e2-campaign.md. Do not use for smoke runs.
 description: Task-success-only GRPO from the original base model
 eval:
   agentic:

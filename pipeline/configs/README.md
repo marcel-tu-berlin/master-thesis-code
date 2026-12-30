@@ -1,20 +1,20 @@
-# Experiment configs
+# Run configurations
 
-One config per run of the study, 60 in all. `experiment_id` names the run folder
+One file per run of the study, 60 in all. `experiment_id` names the run folder
 under `pipeline/runs/`.
 
-- This folder: seed 1. `e0*.yaml` base model, `e1*.yaml` task reward, `e2.yaml`
-  and `e2-<family>.yaml` relative length cost at weight 0.1, `e2-placebo-*.yaml`
-  the matched placebo. Files without a family name are read-table-2
-  (`e2-placebo-l010.yaml` too).
-- `replication-20261025/`: seeds 2 and 3 of all five families.
-  `seed3-queue.txt` lists the seed-3 runs in launch order.
+- This folder holds seed 1: `e0*.yaml` the base model, `e1*.yaml` the task
+  reward, `e2.yaml` and `e2-<family>.yaml` the length cost, `e2-placebo-*.yaml`
+  the placebo. Files without a family name are read-table-2, and so is
+  `e2-placebo-l010.yaml`.
+- `replication-20261025/` holds seeds 2 and 3 of all five families.
+- The endings `-c4096` and `-l4` of some run names carry no setting of their own.
 
 Within one family and seed, E1, E2 and the placebo differ only in
-`rewards.successful_length` and in experiment metadata. E0 is evaluation-only.
-Every trained arm starts from the base model; no config loads an earlier adapter.
+`rewards.successful_length` and in the fields that name the run. All 60 files
+share one recipe; `pipeline/tests/test_study_configs.py` checks both.
 
-Protocols: [first campaign](../../docs/plans/e0-e2-campaign.md),
-[placebo](../../docs/plans/placebo-l010-campaign.md),
-[seed 2](../../docs/plans/seed-replication-20261025.md),
-[seed 3](../../docs/plans/seed3-20261207.md).
+Some keys are recorded only to state that a feature was off:
+`rewards.token_length`, `rewards.non_termination`, `model.load_in_4bit`,
+`model.vllm_enable_sleep_mode` and `training.use_liger_kernel`. The code does not
+implement these features and rejects a config that turns one on.
