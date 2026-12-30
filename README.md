@@ -109,20 +109,21 @@ so a new run on read-table-2 sees a slightly different prompt than the study run
 `thesis/data/` holds the analysis scripts and the JSON files they wrote, which the
 tables and figures of the thesis read. `three_checks.py` writes `results.json`;
 the other scripts build on it. Each script names its purpose and its command at
-the top. Run them from this folder and pass it as the argument:
+the top. Run them from this folder, with the environment that [Tests](#tests) sets
+up:
 
 ```bash
-.venv-test/bin/python thesis/data/three_checks.py .
+.venv-test/bin/python thesis/data/three_checks.py
 ```
 
 The scripts read the saved episodes, logs and review labels of the finished runs
 under `pipeline/runs/`. This data is not included because of its size, so they
-cannot be rerun from this copy alone. The exception is `seed3_outcome.py`, which
-reads only the JSON files next to it.
+cannot be rerun from this copy alone. The exceptions are `seed3_predictions.py` and
+`seed3_outcome.py`, which read only the JSON files next to them.
 
-`training_runs.json`, `budget_recount.json` and `seed3_predictions.json` were
-written when `results.json` held the first two seeds only, and the thesis reports
-them for those ten cells. `results.json` now holds all three seeds.
+`results.json` covers all three seeds. `training_runs.json`, `budget_recount.json`
+and `seed3_predictions.json` cover the ten cells of the first two seeds, as the
+thesis reports them.
 
 ## Tests
 

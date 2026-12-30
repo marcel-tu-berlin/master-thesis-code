@@ -32,9 +32,12 @@ unzip -q "$work/$name.zip" -d "$work/unpacked"
 copy="$work/unpacked/$name"
 ln -s "$PWD/.venv-test" "$copy/.venv-test"
 "$copy/tests/check.sh"
-# The one analysis script that needs no run data must reproduce its output.
-"$copy/.venv-test/bin/python" "$copy/thesis/data/seed3_outcome.py" > /dev/null
-cmp "$copy/thesis/data/seed3_outcome.json" "$work/$name/thesis/data/seed3_outcome.json"
+# The two analysis scripts that need no run data must reproduce their output.
+data=thesis/data
+"$copy/.venv-test/bin/python" "$copy/$data/seed3_predictions.py" \
+  | cmp - "$work/$name/$data/seed3_predictions.json"
+"$copy/.venv-test/bin/python" "$copy/$data/seed3_outcome.py" > /dev/null
+cmp "$copy/$data/seed3_outcome.json" "$work/$name/$data/seed3_outcome.json"
 
 mv "$work/$name.zip" "$zip"
 echo "code   $(git rev-parse --short HEAD)"
