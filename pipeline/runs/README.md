@@ -1,13 +1,24 @@
 # Run evidence
 
-New E0-E2 results belong here. The active protocol is
-[the final E0-E2 campaign](../../docs/plans/e0-e2-campaign.md).
+Training and evaluation write one folder per run here, named after the config's
+`experiment_id`. The folders are not in git; a fresh clone contains only the
+write-ups below.
 
-All development evidence through 2026-09-24 is preserved under
-[`archive/development-2026-09-24/`](archive/development-2026-09-24/README.md).
-Do not reuse archived experiment IDs or treat moving a directory as permission
-to overwrite or rerun its experiment.
+| Folders | Content |
+|---|---|
+| `e0-*`, `e1-*`, `e2-*`, `e2placebo-l010-*` | the 60 study runs; the seeds are listed in the [root README](../../README.md) |
+| `catalog-*`, `family-*`, `flight-*`, `*-native-check-*` | base-model screening and qualification of candidate families |
+| `llm-review-20261207/` | labels of the trace review and the blinded human check |
+| `cross-family-one-seed-20261122-ops/` | cross-family transfer evaluation |
+| other `*-ops/` | launch records, source hashes and analyses of the campaigns |
 
-`RUNNING.md` at the repository root is the only source of live GPU state.
-Planned experiment configs belong in `pipeline/configs/`; finished and
-superseded configs belong in `pipeline/configs/archive/`.
+Folders of stopped or superseded attempts stay because their `costs.jsonl` counts
+towards the total GPU hours.
+
+Write-ups in git:
+
+- [catalog_s4026_qualification_findings.md](catalog_s4026_qualification_findings.md): screening of the task catalog
+- [family_extension_s4019_findings.md](family_extension_s4019_findings.md): qualification of the email inbox family
+- [feedback_requalification_findings.md](feedback_requalification_findings.md): qualification of read-table-2
+- [cross_family_transfer_one_seed_findings.md](cross_family_transfer_one_seed_findings.md) and
+  [cross_family_transfer_one_seed_paired_findings.md](cross_family_transfer_one_seed_paired_findings.md): cross-family transfer

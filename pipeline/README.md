@@ -6,12 +6,13 @@ and rewarded by a live OpenEnv environment, not by grading an answer string.
 Experiments are YAML configs, so swapping reward signals or an environment does
 not need a code change.
 
-The active study is the [final E0-E2 campaign](../docs/plans/e0-e2-campaign.md):
-E0 evaluates the base policy; E1 and E2 independently train from that base, with
-E2 adding relative successful-response length cost at weights 0.05/0.1/0.2.
-Active configs are `e0.yaml`, `e1.yaml`, `e2.yaml` (0.1), `e2-l005.yaml`,
-`e2-l020.yaml` and `e2-placebo-l020.yaml`, all under `configs/`. E3 is
-deferred. Earlier configs and results are archived; see [runs/README.md](runs/README.md).
+The study compares four conditions on five task families with three seeds each.
+E0 evaluates the base policy; E1, E2 and the placebo independently train from that
+base. E2 adds a relative successful-response length cost at weight 0.1, and the
+placebo shuffles the same cost values within each prompt group. The configs are
+listed in [configs/README.md](configs/README.md), the run folders in
+[runs/README.md](runs/README.md). A non-termination penalty (E3) is implemented
+but was not studied.
 
 ## Measured costs
 
@@ -29,7 +30,7 @@ for timing boundaries and break-even accounting. No cost changes the reward.
 
 ## Setup
 
-- Python 3.12, CUDA 13.0, an NVIDIA GPU (developed on L4 24 GB / RTX 4090).
+- Python 3.12, CUDA 13.0, an NVIDIA GPU with 24 GB (the runs used an L4).
 
 ```bash
 ./setup.sh
@@ -42,8 +43,8 @@ are not on PyPI), and installs browsergym's non-pip artifacts (playwright's
 chromium, the pinned miniwob-plusplus clone). Point
 `training.env_server.repo_path` at the OpenEnv clone's `envs/` dir. The `openenv`
 core is installed editable from that same clone rather than from PyPI, so the
-core and the env servers can never drift apart - see CLAUDE.md for why a skew
-between them fails at runtime instead of at import.
+core and the env servers can never drift apart. A skew between them imports
+cleanly and fails only at the first `reset`.
 
 A launch refuses to run against a clone that has moved off the pin, and each
 phase records the stack it ran on in `runs/<exp>/env_stamp.json`.
@@ -83,7 +84,7 @@ python -m training.train --config configs/my-experiment.yaml --smoke --eval
 - Reward comes from the environment, so there is no answer column and no
   reasoning-tag format. The live signals are `env_reward` plus the
   efficiency rewards (`successful_length`, historical `token_length`, and
-  deferred `non_termination`). The active relative cost compares successful
+  unused `non_termination`). The relative cost of E2 compares successful
   responses within each question's rollout group; failures have zero length cost.
   `CosineLengthReward` takes correctness from the env
   (reward >= `CORRECT_REWARD_THRESHOLD`, 0.5 - reasoning_gym scorers are
@@ -105,7 +106,7 @@ no adapter (reward condition E0) through the identical episode loop.
 
 ### Planned checkpoint observations
 
-Future campaigns can enable training thirds:
+The trained arms are evaluated at training thirds:
 
 ```yaml
 training:
@@ -191,8 +192,7 @@ Paired comparisons and ordinary plots accept the two intermediate directories an
 the top-level run directory directly. Labels retain the checkpoint step. These
 observations are repeated measurements of one training seed, not additional seeds.
 For multi-seed dose analysis, run each planned step separately; mixed steps and
-duplicate run roots are rejected. Historical e30-e36 configs and results are
-unchanged, and their missing intermediate checkpoints cannot be reconstructed.
+duplicate run roots are rejected.
 See [decision 0009](../docs/decisions/0009-planned-checkpoint-thirds.md).
 
 ### BrowserGym typing and scrolling
@@ -291,7 +291,7 @@ or a batch log remains a valid new-run destination.
 
 ## Run a new experiment
 
-1. For a separately approved future study, copy the relevant active config:
+1. Copy the closest config:
    `cp configs/e1.yaml configs/my-experiment.yaml`.
 2. Edit `experiment_id`, toggle reward signals under `rewards:`, adjust weights.
 3. Run: `python -m training.train --config configs/my-experiment.yaml --eval`
@@ -330,7 +330,7 @@ Config YAML
     v
 train.py:main()
     +-- validate_config()        # agentic schema check, fail fast
-    +-- build_domain()           # env id -> EnvDomain (reasoning_gym)
+    +-- build_domain()           # env id -> EnvDomain (browsergym | reasoning_gym)
     +-- GRPORunner(config)        # load model + tokenizer + LoRA
     +-- build_reward_components() # (reward_fn, weight) from REWARD_REGISTRY
     +-- build_composer()          # AdvantageWeighted | NaiveSum
@@ -354,9 +354,8 @@ eval/agentic_eval.py:run_agentic_eval()  # N held-out episodes, env-scored repor
 
 ### `configs/`
 
-YAML experiment configs. The six active configs listed above carry the final
-from-base recipe and full E2 dose/placebo grid. The former template, finished and superseded configs live in
-`configs/archive/` - read its README before re-running one.
+YAML experiment configs, one per run of the study. See
+[configs/README.md](configs/README.md).
 
 ### `domains/`
 
@@ -395,10 +394,9 @@ a registry entry and the key in `config_schema._KNOWN_REWARD_KEYS`.
 - `env_reward.py` - `EnvReward` reads `[e.reward for e in kwargs["environments"]]`
   (the env's task-success score). The live correctness signal in agentic mode.
 - `successful_length.py` - `SuccessfulLengthPenalty`: successful-response-only
-  bounded costs, returned negative. The active E2 uses `kind: relative`, a
+  bounded costs, returned negative. E2 uses `kind: relative`, a
   sigmoid of length centered and scaled among successful peers, with a
-  one-token standard-deviation floor. Linear remains available for a future
-  comparison. See [decision 0021](../docs/decisions/0021-final-e0-e2-from-base.md)
+  one-token standard-deviation floor. A linear form is also implemented. See [decision 0021](../docs/decisions/0021-final-e0-e2-from-base.md)
   for the exact formula and zero-variance cases.
 - `cosine_length.py` - `CosineLengthReward` (Wu/Yeo 2025): correct completions are
   rewarded more when shorter, wrong completions penalized less when longer, so
@@ -450,7 +448,7 @@ a registry entry and the key in `config_schema._KNOWN_REWARD_KEYS`.
 
 ## Reward composition and scale-invariance
 
-The active E1/E2 comparison uses `naive_sum` and `scale_rewards: none`: subtract
+The study uses `naive_sum` and `scale_rewards: none`: subtract
 the weighted cost, then center total rewards within each prompt group without
 dividing by their standard deviation. This retains the configured weight as a reward dose.
 
@@ -467,7 +465,7 @@ warns when a configured knob is inert.
 | Signal | Class | When enabled | Config key |
 |--------|-------|--------------|------------|
 | Env reward (task success) | `EnvReward` | Opt-in | `rewards.env_reward` |
-| Successful-response length cost | `SuccessfulLengthPenalty` | E2, relative at weights 0.05/0.1/0.2 | `rewards.successful_length` |
+| Successful-response length cost | `SuccessfulLengthPenalty` | E2 and placebo, relative at weight 0.1 | `rewards.successful_length` |
 | Token length (cosine) | `CosineLengthReward` | Opt-in | `rewards.token_length` |
 | Non-termination penalty | `NonTerminationPenalty` | Opt-in | `rewards.non_termination` |
 

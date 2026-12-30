@@ -1,18 +1,20 @@
-# Active experiment configs
+# Experiment configs
 
-The current authorized batch is the five weight-0.1 `e2-placebo-*.yaml` configs
-listed in [the placebo protocol](../../docs/plans/placebo-l010-campaign.md).
-`e2-placebo-l020.yaml` remains a deferred historical preparation and is excluded.
-Use the explicit host queues, never a filename glob. The E0/E1/E2 campaigns
-described below have completed; retain their configs as the original recipes.
+One config per run of the study, 60 in all. `experiment_id` names the run folder
+under `pipeline/runs/`.
 
-The initial campaign used `e0.yaml`, `e1.yaml` and `e2.yaml`. See the
-[declared campaign](../../docs/plans/e0-e2-campaign.md) for commands, allocation
-and analysis. E0 is evaluation-only; E1 and E2 independently start from the same
-base model. E2 adds the relative successful-response length cost at weight 0.1.
+- This folder: seed 1. `e0*.yaml` base model, `e1*.yaml` task reward, `e2.yaml`
+  and `e2-<family>.yaml` relative length cost at weight 0.1, `e2-placebo-*.yaml`
+  the matched placebo. Files without a family name are read-table-2
+  (`e2-placebo-l010.yaml` too).
+- `replication-20261025/`: seeds 2 and 3 of all five families.
+  `seed3-queue.txt` lists the seed-3 runs in launch order.
 
-E1 and E2 differ only in experiment metadata and `successful_length.enabled`.
-No config loads an earlier adapter. Non-termination/E3 is deferred.
+Within one family and seed, E1, E2 and the placebo differ only in
+`rewards.successful_length` and in experiment metadata. E0 is evaluation-only.
+Every trained arm starts from the base model; no config loads an earlier adapter.
 
-Earlier configs and the former template are in `archive/`; they are historical
-records, not queued work. Do not launch a glob that includes E0 or the archive.
+Protocols: [first campaign](../../docs/plans/e0-e2-campaign.md),
+[placebo](../../docs/plans/placebo-l010-campaign.md),
+[seed 2](../../docs/plans/seed-replication-20261025.md),
+[seed 3](../../docs/plans/seed3-20261207.md).

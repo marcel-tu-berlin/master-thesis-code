@@ -3,15 +3,16 @@
 One file per standing decision, numbered in the order the decisions were made.
 Each record states what was decided, when, and why, and is never edited to say
 something different later - a reversal gets its own record that supersedes the
-old one. Minor notes and traps stay in `LAB_NOTES.md`; only decisions broad
-enough to shape the pipeline or the thesis land here.
+old one.
 
-Historical run paths in these records now resolve under
-`pipeline/runs/archive/development-2026-09-24/`. Original records keep their text;
-the [archive map](../../pipeline/runs/archive/development-2026-09-24/README.md)
-explains the move. Decisions 0021/0022/0023 govern the retained first E0-E2 campaign.
+The records keep their original text. They name working notes (`LAB_NOTES.md`,
+`RUNNING.md`, `BACKLOG.md`), development runs, their configs and their write-ups
+that are not part of this repository.
+
+Decisions 0021/0022/0023 govern the first E0-E2 campaign.
 Decision 0024 records family qualification and approval of the seed-4021 inbox trio.
 Decision 0025 restores the original budgets and authorizes its complete restart.
+Decisions 0028 to 0031 cover the placebo and the second and third seeds.
 
 | # | Decision | Date |
 |---|---|---|

@@ -2,257 +2,65 @@
 
 This file guides coding agents in this repository. `CLAUDE.md` is a symlink to it.
 
-The project studies token-efficiency reward shaping in agentic GRPO. The active
-E2 signal is relative successful-response length cost; cosine is historical and
-non-termination training is deferred until E0-E2 are complete.
-Training runs against live OpenEnv environments through TRL's
-`environment_factory`; the policy is a tool-calling model (Qwen3-1.7B) rewarded by
-the environment, not by grading an answer string. The pipeline is agentic-only.
+The project studies token-efficiency reward shaping in agentic GRPO: E0 (base
+model), E1 (task reward), E2 (relative successful-response length cost, weight
+0.1) and a matched placebo, on five MiniWoB families with three seeds each. The
+policy is a tool-calling model (Qwen3-1.7B) trained against live OpenEnv
+environments through TRL's `environment_factory` and rewarded by the environment,
+not by grading an answer string. `README.md` maps seeds and configs to run folders.
 
-## L4 GPU allocation
+## The study is complete
 
-Both 24 GB L4s on `gpu-l4` are available as of 2026-12-07. Use both whenever
-two independent pieces of approved work are ready. Assign one physical GPU per
-worker with `CUDA_VISIBLE_DEVICES=0` or `1`. A saved checkpoint can be
-evaluated on the other card while training continues. Give concurrent workers
-distinct OpenEnv ports and training workers distinct `MASTER_PORT` values.
-Check occupancy before launch and record each worker's GPU in RUNNING.md and
-its cost ledger. The original seed, training geometry and evaluation protocol
-still apply. Earlier single-card allocations describe their dated campaigns.
+All 60 runs are finished and evaluated. The repository is kept as the record of
+the thesis.
 
-## Current campaign
-
-`RUNNING.md` says what runs now and `BACKLOG.md` what is open. Read both before you
-touch the box or propose a run; this section holds only the standing limits.
-
-Seed 3, the third seed of all five families, was authorized and launched on
-2026-12-08 and may use both L4s. Decision 0030 with its addenda is the authority,
-`docs/plans/seed3-20261207.md` the plan. Pausing, continuing and monitoring are in
-`LAB_NOTES.md`, "Seed 3 with pause and continue"; alerts are in
-`pipeline/runs/seed3-20261208-ops/ALERTS.md`.
-
-- Diagnose an unexpected stop before any restart, and report a failed integrity or
-  technical check. A paused or interrupted cell continues from its last checkpoint
-  (decision 0031). Do not rerun or overwrite a cell, and do not change a check, audit
-  or snapshot, without the user's go.
-- A trace-audit finding is reported and does not stop the queue. Every pending one
-  must be resolved before the blind analysis (decision 0030, 2026-12-15).
-- The per-seed analysis starts after all 20 cells, under the preregistration named in
-  decision 0030. Until then, report technical status only.
-- Either L4 may have to be freed at a few hours' notice. Use the pause mode for that
-  (decision 0031).
-
-These campaigns are complete and reviewed: the seed-4016, inbox, tic-tac-toe,
-click-tab-2 and click-checkboxes-soft trios, the five matched placebos (decision
-0028) and the second seed (decision 0029). The one-seed cross-family transfer study
-(`docs/plans/cross-family-evaluation-20261114.md`) is complete. Do not restart these
-runs or controllers and do not repeat the analyses. Results are in
-`pipeline/runs/*_findings.md`, the history in `LAB_NOTES.md`, "Campaign history".
-
-The three L4 replacements (`docs/plans/l4-replacements-20261204.md`) are complete
-too. These runs, with IDs ending in `-l4`, are the study runs. The RTX 4090
-originals are in `pipeline/runs/archive/rtx4090-replaced/` and are not part of the
-study. The findings files for checkbox seed 4232 (E2 and placebo) and the tic-tac-toe
-seed 4230 placebo still describe those originals, so do not cite them for the `-l4` runs.
-
-- Only seed 3 is authorized. Other doses, E3, the 4B model and any further run or
-  replication need the user's explicit go. A recommendation is not an authorization.
-- Decision 0025 fixes every active experiment, checkpoint evaluation included, at
-  4,096 trajectory tokens (tool feedback counts), 4,096 prompt tokens, 8,192 context
-  and 8 turns. Only the user changes these limits; `test_campaign_budgets.py` guards them.
-- Trained arms use 300 updates, batch size 4, eight rollouts, `naive_sum` and
-  `scale_rewards: none`, with no warm start. Only the shaped component changes.
-- The home desktop is retired as a run host. Do not contact it without the user's release.
-
-Earlier runs and findings moved unchanged to
-`pipeline/runs/archive/development-2026-09-24/`; original references below and
-in historical plans resolve through that prefix. Former active configs and the
-template are in `pipeline/configs/archive/development-2026-09-24/`; still older
-configs remain in `pipeline/configs/archive/`. Do not reuse archived run IDs.
-Competent-policy continuation is a separate future option recorded in LAB_NOTES.
+- Do not start, continue, repeat or overwrite a run without the user's explicit go.
+- `pipeline/training/`, `pipeline/eval/`, `pipeline/domains/` and the plans in
+  `docs/plans/` are hashed in the launch records of the runs. Leave them
+  byte-identical unless a verified bug has to be fixed.
+- `pipeline/runs/` is not in git. The analysis scripts of the thesis read it: the
+  study runs, the screening runs, every `costs.jsonl`, the review labels and
+  `thesis-backup-20261203T235030Z-cross-family-ops/restore-check/tokenizer.json`.
+  Do not move or delete anything there without checking those scripts.
+- Decision 0025 fixes every run, checkpoint evaluation included, at 4,096
+  trajectory tokens (tool feedback counts), 4,096 prompt tokens, 8,192 context
+  and 8 turns. `test_campaign_budgets.py` guards these limits.
 
 ## This is scientific work, so a regression is the worst outcome
 
-Every number under `pipeline/runs/` cost GPU hours and will be cited in a thesis.
-A silent behaviour change does not merely break a feature: it invalidates results
-that were already collected, and it does so quietly, usually weeks before anyone
-notices. Two campaigns have already been thrown away this way (see "Void results"
-below). That is the failure mode to design against, ahead of speed and ahead of
-elegance.
-
-What it requires on every change:
+Every number under `pipeline/runs/` cost GPU hours and is cited in a thesis. A
+silent behaviour change does not merely break a feature: it invalidates results
+that were already collected, and it does so quietly.
 
 - **Verify the assumption before writing code against it.** Read the function,
-  the config key, the installed version. "It probably works like X" is how the
-  cosine reward ended up shaping 8% of the tokens it claimed to shape.
+  the config key, the installed version.
 - **Know what the change touches.** Grep every caller before editing a shared
-  function. A fix that is right at one call site and wrong at its sibling is worse
-  than no fix, because plausible numbers still come out the other end.
-- **Run the tests.** `pipeline/tests/` is CPU-only and finishes in seconds. A
-  change to training or eval semantics also needs a test that fails without it.
+  function.
+- **Run the checks.** `./.claude/check.sh` is CPU-only and takes seconds. A change
+  to training or eval semantics also needs a test that fails without it.
 - **Never change a measurement silently.** Token counting, the correctness
   threshold, the seed mapping, budget accounting, metric definitions: changing any
   of these makes new runs incomparable with old ones. If the change is right
-  anyway, say so explicitly, name the results it invalidates, and record it in
-  `LAB_NOTES.md`.
+  anyway, say so and name the results it invalidates.
 - **A smoke test is not a validation.** It proves the code runs, not that it
-  measures the intended quantity. The e9-e21 sweep smoke-tested clean for months
-  while measuring the wrong thing.
-
-When in doubt, stop and confirm rather than ship and let the next eval catch it.
-The next eval is nine hours of GPU time.
-
-**Working code is enough.** Change code only to fix an actual, verified bug.
-Do not refactor, restyle, or "improve" code for its own sake - in this repo every
-change carries regression risk against results already on disk, so churn has a
-real cost and polish has none. Technical debt that is not producing wrong numbers
-gets reported, not rewritten.
-
-## Void results, do not cite
-
-Two errors invalidated whole campaigns. Both are written up in full in
-`LAB_NOTES.md` and `pipeline/runs/cosine_token_count_bug_findings.md`; the short
-form lives here so no argument gets rebuilt on them.
-
-- **e9-e21 (the poly and countdown cosine sweeps).** The cosine reward counted
-  only the visible answer text and not the `reasoning_content` that made up most
-  of the completion. Separately, every wrong episode sat exactly at the token cap,
-  so "wrong" and "truncated" were one label.
-- **Everything trained before `a19b1ff`.** `batch_size` defaulted to 1, so an
-  optimizer step saw a single prompt-group and 40-60% of steps carried no gradient
-  at all. Every treatment-versus-baseline pair from that era is confounded by how
-  much live gradient each arm happened to receive.
-
-The 4096-cap pair (`e24bs4` / `e25bs4`) is the first comparison free of both. Its
-configs were never tracked and existed only as frozen run copies; they are now in
-`configs/archive/` as historical records.
-
-**Re-running a void-era config does not reproduce its void run.** 26 historical
-configs in `configs/archive/` predate `a19b1ff` and state no `batch_size`, so they trained at 1 but
-would resolve to 4 today - a different experiment under the same
-`experiment_id`. The overwrite refusal catches the collision, not the semantic
-change. `e24` and `e25` carry a header pointing at their `bs4` successors because
-the names invite the mistake; treat every other pre-`a19b1ff` config the same way.
+  measures the intended quantity.
+- **Working code is enough.** Change code only to fix an actual, verified bug.
 
 ## Git workflow
 
-Work on `master`. Always. Do not create branches or git worktrees for this repo -
-no feature branches, no `.claude/worktrees/` copies. Make changes directly on
-`master` in the main checkout, and commit there only when asked. If a tool or skill
-drops you onto any branch other than `master`, stop and move the work back onto
-`master` before continuing.
+Work on `master`, without branches or worktrees. Commit only when asked.
 
-## Where things are written down
-
-| File | Holds |
-|---|---|
-| `RUNNING.md` | What is executing on the box right now. Nothing else. |
-| `LAB_NOTES.md` | What was learned: box operations, launch checklists, traps, run history. |
-| `docs/decisions/` | Decision records: one numbered file per standing decision broad enough to shape the pipeline or the thesis (environment selection included). |
-| `pipeline/runs/*_findings.md` | Per-run and per-pair numbers, with the statistics and the caveats attached. |
-| `BACKLOG.md` | Open work and what comes next. Finished and abandoned items get deleted, not annotated. |
-| `pipeline/CODE_REVIEW.md`, `pipeline/FIX_PLAN.md` | The 2026-08-03 review and how each finding was closed. |
-
-Each fact belongs in exactly one of these. The failure mode is not hypothetical:
-`RUNNING.md` once grew to 950 lines of rules and history, which buried the single
-question it exists to answer.
-
-### Run state (`RUNNING.md`)
-
-`RUNNING.md` at the repo root records what is executing on the GPU box. Keeping it
-current is a hard requirement for every run, not a courtesy:
-
-- Add the row before you launch, and fill in the pid and the ETA once the launch
-  is confirmed live.
-- Update it at every phase change (train -> eval), kill, and crash.
-- Delete the row once the phase is done and its results are harvested. A phase
-  that finished but has not been read yet stays, marked `done, unharvested`.
-  The file is live state, not a run history; `runs/` and git hold the record.
-- Stamp `Updated:` with box time (`ssh gpu-l4 date`), never local time.
-- When nothing is running or queued, write "Nothing running." A stale table is
-  worse than an empty one.
-
-A run missing from `RUNNING.md` is a run nobody can find after a context reset.
-
-**Nothing else goes in this file.** It is a table of live runs, not a notebook.
-Findings go to `pipeline/runs/*_findings.md`; everything else - operational rules,
-launch checklists, traps, standing design decisions, run history - goes to
-`LAB_NOTES.md`.
-
-### Lab notes (`LAB_NOTES.md`)
-
-`LAB_NOTES.md` at the repo root holds what was learned rather than what is running:
-box operations, the browsergym launch checklist, traps that have already cost time,
-and the narrative history behind them. Read the operations sections before
-launching anything on the box, and add to it whenever something costs time twice.
-Standing decisions broad enough to shape the pipeline or the thesis live in
-`docs/decisions/` (one numbered record each, indexed in its README); LAB_NOTES
-keeps a stub heading pointing there so old references still resolve.
-
-### Backlog (`BACKLOG.md`)
-
-Open work only. `BACKLOG.md` answers one question - what could someone pick up
-next - and an item that is finished or abandoned answers nothing while still
-costing a read.
-
-**Delete an item the moment it is done or decided against. Do not mark it DONE or
-DROPPED and leave it in place.** A file where most entries are closed trains the
-next reader to skim, which is how the one live item gets missed. This is the same
-failure `RUNNING.md` had at 950 lines.
-
-If the reasoning behind a dropped item is worth keeping, move it to the file that
-owns that fact before deleting - `docs/decisions/` for standing decisions
-(environment choices included), `LAB_NOTES.md` for traps,
-`pipeline/runs/*_findings.md` for numbers. Git holds whatever nobody moved, so a
-deletion loses nothing.
-
-Add an item when work is agreed but not started - a planned experiment, a fix
-that is out of scope for the current turn, a harvest that has to wait for a run.
-One item per unit of work someone could pick up cold. Do not duplicate a run's
-live state into the backlog, `RUNNING.md` owns it. Read the backlog before
-proposing next steps, and reconcile it when a run is harvested. A stale backlog
-misdirects the next session exactly like a stale `RUNNING.md` does.
-
-## Where code runs
-
-Edit and run tests on the Mac. Training and eval run on the GPU box
-(`ssh gpu-l4`, two L4s with 24 GB each), which keeps its own checkout at
-`/workspace/master-thesis-code`.
+## Checks
 
 ```bash
-# the whole gate in one command - the same script CI runs:
+# the whole gate, the same script CI runs:
 # ruff format --check, ruff check, mypy, the pytest suite, the setup harness
 ./.claude/check.sh
-
-# tests: CPU-only, a few seconds, no GPU stack required
-cd pipeline && ../.venv-test/bin/python -m pytest tests/ -q
-
-# setup.sh has its own harness (stubs uv/git/playwright, installs nothing)
-bash tests/test_setup.sh
 
 # .venv-test is pinned separately - requirements.lock.txt is +cu130 and Linux-only
 uv venv .venv-test --python 3.12.6
 uv pip install --python .venv-test/bin/python -r requirements-test.lock.txt
-
-# push code to the box before any launch - the whole package, never one module
-rsync -a --delete --exclude 'runs/' --exclude '__pycache__/' --exclude '.pytest_cache/' \
-  pipeline/ gpu-l4:/workspace/master-thesis-code/pipeline/
-
-# setup.sh and the lockfile live outside pipeline/, so they need their own push
-rsync -a setup.sh requirements.lock.txt gpu-l4:/workspace/master-thesis-code/
-
-# harvest results back; checkpoints stay on the box
-rsync -a --exclude 'checkpoint*' \
-  gpu-l4:/workspace/master-thesis-code/pipeline/runs/<experiment_id> pipeline/runs/
 ```
-
-Sync the whole `pipeline/` tree. A single-module sync has produced a mixed-version
-pipeline that ran to completion against stale code, which is the expensive version
-of this mistake; an import error is the cheap version. The box copy is assumed
-stale until a sync says otherwise.
-
-Box operations, the browsergym launch checklist and the ssh-failure diagnosis are
-in `LAB_NOTES.md`. Read them before launching.
 
 ## Environment Setup
 
@@ -289,10 +97,9 @@ import time: the repo's env clients pass `metadata=` to `StepResult`, which olde
 cores reject with a `TypeError` on the first `reset()`. After updating the clone,
 re-verify the envs with a real reset, never with an import.
 
-## Running the Pipeline (`pipeline/`)
+## Running the pipeline (`pipeline/`)
 
-The pipeline is the surface for systematic experimentation. Full docs in
-`pipeline/README.md`. Run from `pipeline/`:
+Full docs in `pipeline/README.md`. Run from `pipeline/`:
 
 ```bash
 python -m eval.runner --config configs/e0.yaml --base-model
@@ -300,20 +107,12 @@ python -m training.train --config configs/e1.yaml --observe-groups --eval
 python -m training.train --config configs/e2.yaml --observe-groups --eval
 ```
 
-For separately requested diagnostics, use a throwaway config and experiment ID
-with `--smoke`; never smoke-test into a final-campaign run directory.
-
-Results on disk are protected by three refusals, all of them there because the
-overwrite already happened once: `training.train` refuses to clobber an existing
-`runs/<experiment_id>/` (pass `--overwrite`, or change `experiment_id`; the frozen
-`config.yaml` and `checkpoint-final/` are the trigger artifacts), a `--smoke` eval
-refuses to write over a real `eval_report.json`, and `--base-model` refuses to
-write into a directory holding a trained checkpoint. Give a throwaway run its own
-`experiment_id` rather than working around any of them.
-
-Outputs land in `runs/<experiment_id>/`: frozen config, LoRA checkpoint, and the
-agentic eval report (`eval_report.json` / `eval_report.md`, keyed under the
-`agentic` split).
+Results on disk are protected by three refusals: `training.train` refuses to
+clobber an existing `runs/<experiment_id>/` (pass `--overwrite`, or change
+`experiment_id`), a `--smoke` eval refuses to write over a real
+`eval_report.json`, and `--base-model` refuses to write into a directory holding a
+trained checkpoint. Give a throwaway run its own `experiment_id` rather than
+working around any of them.
 
 ### Experiment geometry: one knob differs, never two
 
@@ -327,17 +126,10 @@ check that diff, not the config you intended to write. The reasoning behind the
 value 4, and why it is not a memory knob, is in
 `docs/decisions/0001-batch-size-4-everywhere.md`.
 
-`max_steps` has to match across the arms of one comparison, not across campaigns.
-The browsergym arms run 300 and the poly pair ran 150; those are different
-questions on different environments and nobody compares a number across them.
-
 **Write the geometry keys out, do not lean on the defaults.** Freezing copies the
 config verbatim - it does not resolve defaults - so a key no config states is
 absent from every frozen copy, and the diff above then proves nothing about it. It
-reads as "equal" when it is really "unrecorded". That matters most for exactly the
-key it already went wrong on: `batch_size` silently resolving to 1 is what voided
-every run before `a19b1ff`, and `grpo_runner` now defaulting it to 4 fixes the
-value without making it visible.
+reads as "equal" when it is really "unrecorded".
 
 ### Batch runner
 
@@ -375,25 +167,9 @@ imports it lazily, so one environment's dependencies never block another. Two ex
 `reasoning_gym` (the reward-science domain, task families such as
 `polynomial_equations`) and `browsergym` (the E1/E2/E3 domain, MiniWoB).
 
-Three domains existed and were deleted. `finqa` after e26 disqualified it (0/60
-held-out, 1% training accuracy, a gradient on 10 of 300 steps); `textarena` and
-`repl` because neither backs a live experiment and both were carrying cost -
-textarena a PyPI dependency plus an NLTK corpus download in `setup.sh`, repl a
-deliberately trivial arithmetic task family. None of the three produced a number
-anyone cites, so nothing is invalidated; `git show ace8954` (finqa, repl) and
-`git show 2b26343` (textarena) restore them if a premise returns.
-
-Two things they leave behind. The e26 findings stay at
-`pipeline/runs/e26_finqa_qualification_findings.md` because they establish the
-criterion every candidate environment is now judged against: base-model accuracy in
-the 40-80% band, and at least two tools. And the server contract finqa's patches
-encoded (`MAX_CONCURRENT_ENVS`, a deterministic `reset(seed=N)`) is in
-`LAB_NOTES.md` and applies to any new env.
-
 Each config seed owns a disjoint block of the seed-to-question mapping (question
 seed = `config_seed * SEED_BLOCK + offset`, `SEED_BLOCK = 1_000_000` in
-`training/config_schema.py`). Before that block existed, `--seeds 42 43` shared
-roughly 99% of their questions, so a seed sweep measured nothing. Validation
+`training/config_schema.py`). Validation
 rejects an eval `seed_offset` large enough to cross into the next seed's block.
 
 ### Agentic training loop
@@ -434,19 +210,13 @@ model calls the tool, env reward flows into the composer, and the LoRA saves.
 Rewards are wired via `REWARD_REGISTRY` in `pipeline/training/rewards/__init__.py`.
 Each entry maps a config key (under `rewards:`) to `(default_enabled,
 default_weight, builder)`. Four exist: `env_reward` (task success),
-`successful_length` (the active relative cost, with optional linear form),
-`token_length` (historical cosine length), and `non_termination` (deferred E3).
+`successful_length` (the relative cost of E2, with optional linear form),
+`token_length` (cosine length, not used in the study), and `non_termination` (E3,
+not studied).
 All default off; configs enable what they study. Adding a reward requires both a builder + registry entry and the matching
 key in `_KNOWN_REWARD_KEYS` (`pipeline/training/config_schema.py`), or validation
 rejects it. `train.build_reward_components` iterates the registry, so there are no
 per-reward branches in `train.py`.
-
-A token-entropy reward existed and was deleted. It rendered the prompt without
-`tools=`, so it measured the entropy of a completion given a context the policy
-never saw, and it is not among the expose's conditions (E0, E1, E2 length, E3
-non-termination, optional E4 combined). Nothing in the code, the configs or the
-schema refers to it any more, and a config naming `token_entropy` now fails
-validation. Do not re-add it without fixing the conditioning first.
 
 `NonTerminationPenalty` is the E3 signal: -1 for an episode whose env never
 reported `done`, 0 otherwise, so a config's `weight` is the penalty coefficient
@@ -455,7 +225,7 @@ registry weight stays positive. It is binary, so `advantage_weighted` z-scores i
 to zero in any prompt-group where all rollouts terminate - run the lambda sweep
 under `naive_sum`; `warn_inert_scalars` warns otherwise.
 
-`SuccessfulLengthPenalty` is the active E2 reward. For each prompt group it
+`SuccessfulLengthPenalty` is the E2 reward. For each prompt group it
 returns zero on failures and negative sigmoid-standardized length on successes,
 using only successful peers and a one-token population-SD floor. The composer
 adds task reward and weights this component by the declared dose. See decisions
@@ -502,8 +272,7 @@ as configured; treat that warning as a sweep that will produce a flat line.
 `advantage_weighted` a prompt-group with zero within-group reward variance yields
 zero advantage, so it trains on nothing. On a near-saturated task the env reward is
 constant across a group most of the time, while a length reward varies whenever the
-rollouts differ in length. Measured on the e24bs4 / e25bs4 pair: 40.7% of groups
-live in the control arm against 99.5% in the cosine arm. The contrast that produces
+rollouts differ in length. The contrast that produces
 is "reward plus more gradient", not the reward alone. Check
 `frac_reward_zero_std` in both arms' training logs before reading any pair, and say
 so in the write-up when they differ.
@@ -532,8 +301,7 @@ Three things to hold onto when reading a report:
 
 - **`mean_token_count_correct` is the efficiency number, not `mean_token_count`.**
   The pooled mean is dominated by failures, which run to the cap, so a change in
-  failure rate is indistinguishable there from a change in length. That confound is
-  part of what voided e9-e21.
+  failure rate is indistinguishable there from a change in length.
 - **Under/overthinking thresholds are per-run percentiles unless pinned.**
   Two arms scored on their own P10/P75 are measured against different rulers and
   their rates are not comparable. `load_reference_thresholds` pins them to a
@@ -556,8 +324,7 @@ derives non-termination rate, unsupported-claim rate (terminal tool called with
 nothing before it) and mean verification depth, all Wilson-CI'd. Two rules this
 enforces: an episode that never called the tool is no longer scored as merely a
 wrong answer, and a completion that filled the token budget is never labelled the
-same as one where the model stopped on its own - that conflation is what made the
-e9-e21 sweep uninterpretable. The claim/verification numbers are degenerate in a
+same as one where the model stopped on its own. The claim/verification numbers are degenerate in a
 single-tool domain such as reasoning_gym and only carry information in a
 multi-tool env.
 
