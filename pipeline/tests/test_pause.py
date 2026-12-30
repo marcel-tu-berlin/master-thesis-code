@@ -69,7 +69,7 @@ def test_group_observation_keeps_records_through_the_checkpoint(tmp_path):
     from training.group_observation import GroupObservation
 
     def config():
-        readiness = "configs/archive/development-2026-09-24/readiness/g4-e1.yaml"
+        readiness = "tests/fixtures/g4-e1.yaml"
         return yaml.safe_load(Path(readiness).read_text())
 
     path = tmp_path / "group_observations.jsonl"

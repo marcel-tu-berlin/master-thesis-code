@@ -22,11 +22,7 @@ def test_registry_schema_and_old_readiness_do_not_misclassify_new_reward():
     from training.config_schema import validate_config
     from training.rewards import REWARD_REGISTRY
 
-    config = yaml.safe_load(
-        Path(
-            "configs/archive/development-2026-09-24/readiness/g3-feedback-v2-e1.yaml"
-        ).read_text()
-    )
+    config = yaml.safe_load(Path("tests/fixtures/g3-feedback-v2-e1.yaml").read_text())
     config["rewards"]["successful_length"] = {
         "enabled": True,
         "weight": 0.1,

@@ -49,9 +49,7 @@ def test_legacy_capture_rejected_after_episode_recorder_change(monkeypatch, tmp_
 )
 def test_missing_active_e3_evidence_cannot_pass(monkeypatch, tmp_path, failure_type):
     """The controller must run the native replay even after ordinary checks pass."""
-    config = readiness._load_config(
-        Path("configs/archive/development-2026-09-24/readiness/g3-e3.yaml")
-    )
+    config = readiness._load_config(Path("tests/fixtures/g3-e3.yaml"))
     capture = tmp_path / "readiness"
     capture.mkdir()
     stack = {"packages": {"trl": "1.6.0"}}

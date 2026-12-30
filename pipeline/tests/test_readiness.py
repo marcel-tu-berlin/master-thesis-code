@@ -8,9 +8,9 @@ import yaml
 from probes import readiness
 
 CONFIGS = [
-    Path("configs/archive/development-2026-09-24/readiness/g3-e1.yaml"),
-    Path("configs/archive/development-2026-09-24/readiness/g3-e2.yaml"),
-    Path("configs/archive/development-2026-09-24/readiness/g3-e3.yaml"),
+    Path("tests/fixtures/g3-e1.yaml"),
+    Path("tests/fixtures/g3-e2.yaml"),
+    Path("tests/fixtures/g3-e3.yaml"),
 ]
 
 

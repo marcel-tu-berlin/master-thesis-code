@@ -20,9 +20,7 @@ class Tokenizer:
 
 
 def config():
-    return yaml.safe_load(
-        Path("configs/archive/development-2026-09-24/readiness/g4-e1.yaml").read_text()
-    )
+    return yaml.safe_load(Path("tests/fixtures/g4-e1.yaml").read_text())
 
 
 def batch(step):
