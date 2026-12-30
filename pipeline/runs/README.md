@@ -1,24 +1,18 @@
-# Run evidence
+# Run outputs
 
 Training and evaluation write one folder per run here, named after the config's
-`experiment_id`. The folders are not in git; a fresh clone contains only the
-write-ups below.
+`experiment_id`:
 
-| Folders | Content |
+| File | Content |
 |---|---|
-| `e0-*`, `e1-*`, `e2-*`, `e2placebo-l010-*` | the 60 study runs; the seeds are listed in the [root README](../../README.md) |
-| `catalog-*`, `family-*`, `flight-*`, `*-native-check-*` | base-model screening and qualification of candidate families |
-| `llm-review-20261207/` | labels of the trace review and the blinded human check |
-| `cross-family-one-seed-20261122-ops/` | cross-family transfer evaluation |
-| other `*-ops/` | launch records, source hashes and analyses of the campaigns |
+| `config.yaml` | the configuration the run used |
+| `env_stamp.json` | OpenEnv commit and package versions, per phase |
+| `train_log.json` | training log, including the mean and spread of each reward component |
+| `group_observations.jsonl` | complete rollout groups at updates 1, 100, 200 and 291 to 300 |
+| `checkpoint-100/`, `checkpoint-200/`, `checkpoint-final/` | LoRA adapters |
+| `eval_report.json`, `eval_report.md` | metrics of the final evaluation |
+| `episodes_<split>.jsonl` | one record per held-out episode, with every turn |
+| `checkpoint-evals/` | the same evaluation at updates 100 and 200 |
+| `costs.jsonl` | start and end of every phase, with GPU hours |
 
-Folders of stopped or superseded attempts stay because their `costs.jsonl` counts
-towards the total GPU hours.
-
-Write-ups in git:
-
-- [catalog_s4026_qualification_findings.md](catalog_s4026_qualification_findings.md): screening of the task catalog
-- [family_extension_s4019_findings.md](family_extension_s4019_findings.md): qualification of the email inbox family
-- [feedback_requalification_findings.md](feedback_requalification_findings.md): qualification of read-table-2
-- [cross_family_transfer_one_seed_findings.md](cross_family_transfer_one_seed_findings.md) and
-  [cross_family_transfer_one_seed_paired_findings.md](cross_family_transfer_one_seed_paired_findings.md): cross-family transfer
+The outputs of the study are not included because of their size.

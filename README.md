@@ -17,8 +17,7 @@ environments, served through OpenEnv, and is rewarded by the environment.
 
 Five task families, three seeds per family, four conditions: 60 runs. The arms of
 one family and seed answer the same questions. The three trained ones start from
-the same base model and differ only in the reward: 300 updates with 4 prompts of
-8 rollouts each. Every condition is evaluated on 200 held-out questions.
+the same base model and differ only in the reward.
 
 | Family | Seed 1 | Seed 2 | Seed 3 |
 |---|---:|---:|---:|
@@ -28,61 +27,80 @@ the same base model and differ only in the reward: 300 updates with 4 prompts of
 | tic-tac-toe | 4230 | 4244 | 4245 |
 | click-tab-2 | 4231 | 4246 | 4247 |
 
-Configs of seed 1 are in `pipeline/configs/`, those of seeds 2 and 3 in
-`pipeline/configs/replication-20261025/`. The `experiment_id` in a config is the
-name of its run folder, `pipeline/runs/<experiment_id>/`. The suffix `-l4` of
-three seed-1 runs is part of the ID; it says that they ran on the L4, as all
-other study runs did.
+- **Training:** 300 updates, each with 4 questions and 8 rollouts per question.
+- **Limits per episode, in training and evaluation:** 8 turns, 4,096 prompt
+  tokens and 4,096 tokens for the rest of the episode, tool feedback included.
+- **Evaluation:** 200 held-out questions with greedy decoding, after updates 100,
+  200 and 300. The question seed is `config seed * 1,000,000 + offset`; training
+  uses offsets 0 to 499, evaluation starts at offset 100,000.
+- **Length cost:** `sigmoid((length - mean) / max(sd, 1))`, with mean and standard
+  deviation over the successful rollouts of the same question. Failed rollouts
+  cost nothing. The reward is `success - 0.1 * cost`.
 
 ## Layout
 
 | Path | Holds |
 |---|---|
-| `pipeline/training/` | GRPO training, rewards, config validation, batch runner |
-| `pipeline/domains/` | environment adapters (`browsergym`; `reasoning_gym` for calibration) |
-| `pipeline/eval/` | held-out evaluation, metrics, paired statistics, plots |
-| `pipeline/configs/` | the 60 run configs |
-| `pipeline/probes/` | environment check and diagnostic capture |
+| `pipeline/configs/` | the 60 run configurations |
+| `pipeline/training/` | GRPO training, rewards, config validation |
+| `pipeline/domains/` | the BrowserGym environment adapter |
+| `pipeline/eval/` | held-out evaluation, metrics, paired statistics |
+| `pipeline/probes/` | environment check and the recorder of the base-model screening |
 | `pipeline/trajectory_review/` | browser UI of the blinded human check of the trace review |
-| `pipeline/runs/` | run outputs (not in git) and the screening write-ups |
-| `pipeline/tests/` | CPU-only tests |
-| `docs/plans/` | run protocols and qualification plans |
-| `docs/decisions/` | numbered decision records |
+| `pipeline/runs/` | run outputs |
+| `pipeline/tests/`, `tests/` | tests, none of which needs a GPU |
 
 [pipeline/README.md](pipeline/README.md) documents the pipeline in detail.
 
-## Setup and use
+## Setup
 
-Training and evaluation need Linux and an NVIDIA GPU with 24 GB (the runs used
-an L4). Every package version is pinned.
+Training and evaluation need Linux, CUDA 13.0 and an NVIDIA GPU with 24 GB; the
+runs used an NVIDIA L4. Every package version is pinned.
 
 ```bash
 ./setup.sh
+```
+
+The script creates `.venv` from `requirements.lock.txt` and clones OpenEnv and
+MiniWoB++ at fixed commits to `/workspace` (`OPENENV_DIR` and `MINIWOB_DIR`
+change the location; `training.env_server.repo_path` in a config must then point
+to the `envs` folder of the OpenEnv clone).
+
+## Run
+
+Serve the MiniWoB++ pages first and leave the server running:
+
+```bash
+python3 -m http.server 8080 --bind 127.0.0.1 --directory /workspace/miniwob-plusplus/miniwob/html
+```
+
+Then, in a second shell:
+
+```bash
+source .venv/bin/activate
 cd pipeline
 python -m eval.runner --config configs/e0.yaml --base-model
 python -m training.train --config configs/e1.yaml --observe-groups --eval
 python -m training.train --config configs/e2.yaml --observe-groups --eval
+python -m training.train --config configs/e2-placebo-l010.yaml --observe-groups --eval
 ```
 
-Run E0 first: the other arms use its report as the reference for their thresholds.
-Training refuses to overwrite an existing run folder.
+Run E0 first: the other arms read its report. Training refuses to overwrite an
+existing run folder. `CUDA_VISIBLE_DEVICES` selects the GPU, by default GPU 0.
+
+Paired comparison of the finished runs with E1:
+
+```bash
+python -m eval.paired --split held_out_table --base runs/e1-read-table-2-s4016 \
+    runs/e2-read-table-2-s4016 runs/e2placebo-l010-read-table-2-s4016
+```
+
+## Tests
 
 The tests and static checks run on any machine, without a GPU:
 
 ```bash
 uv venv .venv-test --python 3.12.6
 uv pip install --python .venv-test/bin/python -r requirements-test.lock.txt
-./.claude/check.sh
+./tests/check.sh
 ```
-
-## Run evidence
-
-A run folder holds the frozen config, the software versions, the training log,
-the cost ledger, the evaluation report and one record per held-out episode.
-Because of their size they are not in git, so `pipeline/runs/` in a fresh clone contains
-only write-ups. The analysis scripts that produce the numbers in the thesis are
-kept with the thesis text and read these folders.
-
-Code comments, plans and decision records are kept as they were written. Some
-name working notes (`LAB_NOTES.md`, `RUNNING.md`, `BACKLOG.md`), earlier runs or
-their write-ups; those are not part of this repository.

@@ -1,21 +1,9 @@
 # Probes
 
-Diagnostics outside `training/` and `eval/`.
-
-## `env_check.py` - environment verification
-
-Starts each integrated environment on its own port and does a real `reset` over
-HTTP. Run it after changing the OpenEnv clone: a version skew between core and
-environment imports cleanly and fails only at the first `reset`.
-
-```bash
-.venv/bin/python pipeline/probes/env_check.py
-```
-
-## `readiness.py`, `readiness_replay.py` - bounded evidence capture
-
-`training.train --readiness-capture` uses the recorder in `readiness.py` to store
-a bounded sample of rollouts, rewards and token masks during training, and
-`readiness_replay.py` recomputes reward dispatch, centering and loss from it. The command-line gate in
-`readiness.py` checked the diagnostic runs before the study; its configs
-survive as test fixtures in `pipeline/tests/fixtures/`. No study run needs it.
+- `env_check.py` starts the BrowserGym environment server and resets it once. Run
+  it after the setup, with the MiniWoB++ pages served:
+  `python -m probes.env_check` from `pipeline/`.
+- `readiness.py` records one complete rollout batch of a training run
+  (`training.train --readiness-capture`). The base-model screening of the task
+  families used it: with `max_steps: 1` and the learning-rate warm-up, the batch
+  is sampled from the unchanged base model.
