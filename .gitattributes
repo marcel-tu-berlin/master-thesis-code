@@ -1,0 +1,7 @@
+# Not part of the submission ZIP (see make_submission.sh).
+.gitattributes export-ignore
+.gitignore export-ignore
+.github export-ignore
+AGENTS.md export-ignore
+CLAUDE.md export-ignore
+make_submission.sh export-ignore
