@@ -12,7 +12,9 @@ under `pipeline/runs/`.
 
 Within one family and seed, E1, E2 and the placebo differ only in
 `rewards.successful_length` and in the fields that name the run. All 60 files
-share one recipe; `pipeline/tests/test_study_configs.py` checks both.
+share one recipe. Families differ in the task, its page format and its tools, and
+some files use another server port or vLLM memory share.
+`pipeline/tests/test_study_configs.py` checks this.
 
 Some keys are recorded only to state that a feature was off:
 `rewards.token_length`, `rewards.non_termination`, `model.load_in_4bit`,

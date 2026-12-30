@@ -73,6 +73,20 @@ or token limit.
 the success rate, and the median length difference on questions both runs solved,
 with a sign test and a paired bootstrap interval.
 
+### Transfer to another family
+
+The cross-family evaluation plays the held-out questions of one family with a
+policy trained on another. Copy the config of the target family, give the copy a
+new `experiment_id` and pass the final checkpoint of the source run:
+
+```bash
+python -m eval.runner --config <copy>.yaml --checkpoint runs/<source run>/checkpoint-final
+```
+
+The results are in `runs/<experiment_id>/checkpoint-evals/checkpoint-final/`. The
+60 transfer evaluations of the thesis went through this evaluator. The script that
+scheduled them on the GPU server is not included.
+
 ## Environment options
 
 | Key under `training.env_config` | Meaning |
@@ -101,3 +115,4 @@ with a sign test and a paired bootstrap interval.
 | `eval/agentic_eval.py` | plays and records the held-out episodes |
 | `eval/checkpoints.py`, `eval/runner.py` | which checkpoints to evaluate, entry point |
 | `eval/metrics.py`, `eval/paired.py` | metrics and paired statistics |
+| `trajectory_review/` | packages for the LLM trace review and its human check ([README](trajectory_review/README.md)) |

@@ -26,8 +26,8 @@ source .venv/bin/activate
 uv pip install -r requirements.lock.txt --torch-backend=cu130
 
 # Move a pinned clone onto its commit, refusing anything that would lose work.
-# Untracked files are left alone; tracked
-# modifications are not, because a checkout would silently revert them.
+# Untracked files are left alone. Modified tracked files stop the script, because a
+# checkout would silently revert them.
 pin_clone() {
   local dir="$1" url="$2" commit="$3" before after
   if [ ! -d "$dir" ]; then

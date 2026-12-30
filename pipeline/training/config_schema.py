@@ -63,7 +63,6 @@ _KNOWN_TOP_LEVEL_KEYS = {
     "experiment_id",
     "description",
     "seed",
-    "baseline_id",
     "model",
     "training",
     "rewards",

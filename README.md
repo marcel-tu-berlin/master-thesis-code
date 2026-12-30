@@ -46,7 +46,7 @@ the same base model and differ only in the reward.
 | `pipeline/domains/` | the BrowserGym environment adapter |
 | `pipeline/eval/` | held-out evaluation, metrics, paired statistics |
 | `pipeline/probes/` | environment check and the recorder of the base-model screening |
-| `pipeline/trajectory_review/` | browser UI of the blinded human check of the trace review |
+| `pipeline/trajectory_review/` | the LLM review of the episodes: trace packages and the human check |
 | `pipeline/runs/` | run outputs |
 | `pipeline/tests/`, `tests/` | tests, none of which needs a GPU |
 | `thesis/data/` | the scripts that compute the numbers of the thesis, and their results |
@@ -95,6 +95,14 @@ Paired comparison of the finished runs with E1:
 python -m eval.paired --split held_out_table --base runs/e1-read-table-2-s4016 \
     runs/e2-read-table-2-s4016 runs/e2placebo-l010-read-table-2-s4016
 ```
+
+## Differences from the study runs
+
+The runs were made with earlier states of this code. One difference matters for a
+rerun: the runs on read-table-2 used another wording of the prompt and of the
+descriptions of the tools `click` and `fill`. The appendix of the thesis prints
+both wordings. This code uses the wording of the other four families everywhere,
+so a new run on read-table-2 sees a slightly different prompt than the study runs.
 
 ## Numbers of the thesis
 
